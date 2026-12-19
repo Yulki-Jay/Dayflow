@@ -254,20 +254,3 @@ async function chat(token) {
       $("#question").value = "";
     });
 }
-function focusPage() {
-  $("#page").innerHTML =
-    `<div class="intro"><h2>${esc(st.Focus || "这一轮，专注做一件事")}</h2>
- <div id="clock">00:00</div>
- ${st.Until ? "" : '<label>目标<input id="task" placeholder="今天最重要的事"></label><label>分钟<input id="minutes" type="number" min="1" max="240" value="25"></label>'}
- <button class="primary" id="focus">${st.Until ? "结束专注" : "开始专注"}</button><p>计时结束后将收到桌面提醒。退出应用将结束计时。</p></div>`;
-  $("#focus").onclick = async () => {
-    const m = st.Until ? 0 : Number($("#minutes").value);
-    if (!st.Until && (!Number.isInteger(m) || m < 1 || m > 240)) {
-      toast("请输入 1 到 240 分钟");
-      return;
-    }
-    await api.Focus($("#task")?.value || "专注", m);
-    await refresh();
-    focusPage();
-  };
-}

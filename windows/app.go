@@ -24,6 +24,7 @@ type platform struct {
 	alert   func(string)
 }
 type App struct {
+	flow                       flowControl
 	ctx                        context.Context
 	s                          *store
 	os                         platform
@@ -34,6 +35,7 @@ type App struct {
 	cancelSync, cancelAnalysis context.CancelFunc
 }
 type Status struct {
+	FlowRev, Rest                                             int64
 	Recording, Syncing, Analyzing, HasKey, HasPassword        bool
 	Pending, Bytes                                            int64
 	Today, Device, LastCapture, Analysis, DAV, Capture, Focus string
@@ -57,7 +59,10 @@ func newApp(ctx context.Context, s *store, p platform) (*App, error) {
 	if e = json.Unmarshal(plain, &a.cfg); e != nil {
 		return nil, e
 	}
-	return a, a.cfg.validate()
+	if e = a.cfg.validate(); e != nil {
+		return nil, e
+	}
+	return a, a.recoverFlow(time.Now())
 }
 func (a *App) current() settings { a.mu.RLock(); defer a.mu.RUnlock(); return a.cfg }
 func (a *App) Settings() Config  { return a.current().Config }
@@ -96,6 +101,7 @@ func (a *App) persist(v settings) error {
 		}
 		return e
 	}
+	a.stopWatcher()
 	a.cfg = v
 	return nil
 }
@@ -393,15 +399,6 @@ func (a *App) Ask(from, to, question string, save bool) (string, error) {
 	}
 	return answer, e
 }
-func (a *App) Focus(task string, minutes int) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.status.Focus = task
-	a.status.Until = 0
-	if minutes > 0 {
-		a.status.Until = time.Now().Unix() + int64(minutes)*60
-	}
-}
 func (a *App) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -413,14 +410,7 @@ func (a *App) run() {
 		case now := <-tick.C:
 			a.resumeIfDue(now)
 			c := a.Settings()
-			a.mu.Lock()
-			done := a.status.Until > 0 && now.Unix() >= a.status.Until
-			if done {
-				a.status.Until = 0
-				a.status.Focus = ""
-			}
-			a.mu.Unlock()
-			if done {
+			if a.finishFlow(now.Unix()) {
 				go a.os.alert("本轮专注已结束，休息一下吧。")
 			}
 			if now.After(analysis) {
@@ -448,6 +438,7 @@ func (a *App) run() {
 			if e == nil && a.cfg.Enabled && p.App != "" && !a.cfg.excluded(p.App, p.Title) {
 				e = a.s.add(p, b)
 				if e == nil {
+					a.observe(p, b)
 					a.status.LastCapture = now.Format("15:04:05")
 				}
 			}

@@ -82,6 +82,11 @@ require("node:readline")
   await p.click("[data-page=Flow]");
   await p.click("#focus");
   await p.waitForSelector("text=结束专注");
+  await p.click("[data-action=pause]");
+  await p.click("[data-action=resume]");
+  await p.click("[data-goal]");
+  await p.click("[data-action=end]");
+  await p.waitForSelector("text=1/1 完成");
   await p.click("[data-page=Settings]");
   await p.fill("#cInterval", "20");
   await p.click("#saveCfg");

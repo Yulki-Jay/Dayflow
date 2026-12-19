@@ -111,7 +111,7 @@ async function refresh() {
     rec.classList.toggle("on", st.Recording);
     rec.textContent = st.Recording ? "暂停记录" : "开始记录";
   }
-  const remaining = st.Until - Math.floor(Date.now() / 1000);
+  const remaining = st.Rest || st.Until - Math.floor(Date.now() / 1000);
   if ($("#clock"))
     $("#clock").textContent =
       remaining > 0
@@ -148,7 +148,7 @@ async function refresh() {
     if (day === prev.Today) day = st.Today;
     await render();
   }
-  if (page === "Flow" && prev?.Until && !st.Until) await render();
+  if (page === "Flow" && prev && prev.FlowRev !== st.FlowRev) await render();
 }
 async function navigate(p, d = day) {
   if (pendingNote) {
@@ -217,7 +217,7 @@ async function render() {
     return;
   }
   if (page === "Flow") {
-    focusPage();
+    await focusPage(token);
     return;
   }
   const rows = await api.Range(
