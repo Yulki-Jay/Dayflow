@@ -3,6 +3,7 @@ module github.com/Yulki-Jay/Dayflow/windows
 go 1.26.6
 
 require (
+	github.com/Microsoft/go-winio v0.6.2
 	github.com/energye/systray v1.0.3
 	github.com/google/uuid v1.6.0
 	github.com/kbinani/screenshot v0.0.0-20250624051815-089614a94018

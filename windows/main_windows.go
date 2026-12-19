@@ -147,7 +147,19 @@ func launch() error {
 		AssetServer:        &assetserver.Options{Assets: assets},
 		SingleInstanceLock: &options.SingleInstanceLock{UniqueId: "da51c265-23ac-4ef0-9190-4bc20a355211", OnSecondInstanceLaunch: func(options.SecondInstanceData) { <-ready; d.show() }},
 		Bind:               []interface{}{a, d},
-		OnStartup:          func(ui context.Context) { d.ctx = ui; close(ready); go d.tray(); go a.run() },
+		OnStartup: func(ui context.Context) {
+			d.ctx = ui
+			close(ready)
+			go d.tray()
+			go a.run()
+			go func() {
+				if e := a.agentPipe(); e != nil {
+					a.mu.Lock()
+					a.status.PipeError = e.Error()
+					a.mu.Unlock()
+				}
+			}()
+		},
 		OnBeforeClose: func(ui context.Context) bool {
 			if d.quitting.Load() {
 				return false
@@ -159,6 +171,13 @@ func launch() error {
 	})
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "mcp" {
+		if e := relay(); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
 	if e := launch(); e != nil {
 		alert(e.Error())
 	}

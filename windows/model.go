@@ -125,6 +125,7 @@ func parseSnapshot(b []byte, day string) (s Snapshot, err error) {
 }
 
 type Config struct {
+	Agents, AgentEdits                                                       bool
 	Rules                                                                    map[string]string
 	Enabled, Onboarded, Startup, AI, Vision, AutoSync, Media                 bool
 	Interval, Retention, LimitMB                                             int

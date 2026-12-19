@@ -669,3 +669,15 @@ dialog::backdrop {
   font-size: 12px;
   padding: 5px 8px;
 }
+@media (max-height: 645px) {
+  nav {
+    gap: 0;
+    padding-top: 8px;
+  }
+  nav i {
+    height: 30px;
+  }
+  .brand {
+    margin-bottom: 6px;
+  }
+}

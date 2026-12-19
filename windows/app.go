@@ -35,6 +35,8 @@ type App struct {
 	cancelSync, cancelAnalysis context.CancelFunc
 }
 type Status struct {
+	ToolRev                                                   int64
+	LastTool, PipeError                                       string
 	FlowRev, Rest                                             int64
 	Recording, Syncing, Analyzing, HasKey, HasPassword        bool
 	Pending, Bytes                                            int64

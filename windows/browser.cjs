@@ -27,6 +27,7 @@ require("node:readline")
   await p.addInitScript(() => {
     window.go = {
       main: {
+        Desktop: { AgentConfig: async () => "{}" },
         App: new Proxy(
           {},
           {
@@ -92,6 +93,10 @@ require("node:readline")
   await p.click("[data-goal]");
   await p.click("[data-action=end]");
   await p.waitForSelector("text=1/1 完成");
+  await p.click("[data-page=Agents]");
+  await p.check("#access");
+  await p.click("#accessSave");
+  await p.waitForSelector("text=代理权限已更新");
   await p.click("[data-page=Settings]");
   await p.fill("#cInterval", "20");
   await p.click("#saveCfg");

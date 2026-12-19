@@ -15,6 +15,7 @@ const pages = {
   Weekly: "周报",
   Chat: "问答",
   Flow: "专注",
+  Agents: "代理",
   Settings: "设置",
 };
 const dateOf = (d) => new Date(d + "T12:00:00");
@@ -103,7 +104,12 @@ async function refresh() {
   const prev = st;
   st = await api.Status();
   if (!day) day = st.Today;
-  if (!prev || prev.Recording !== st.Recording || prev.Today !== st.Today)
+  if (
+    !prev ||
+    prev.Recording !== st.Recording ||
+    prev.ToolRev !== st.ToolRev ||
+    prev.Today !== st.Today
+  )
     cfg = await api.Settings();
   if (!cfg.Onboarded) return;
   const rec = $("#record");
@@ -143,6 +149,7 @@ async function refresh() {
     !query &&
     (prev.Pending > st.Pending ||
       (prev.Syncing && !st.Syncing) ||
+      prev.ToolRev !== st.ToolRev ||
       prev.Today !== st.Today)
   ) {
     if (day === prev.Today) day = st.Today;
@@ -187,7 +194,7 @@ async function render() {
     `<h1>${page === "Timeline" ? "Timeline" : pages[page]}</h1>
  ${page === "Timeline" ? `<button id="switch">${weekView ? "日视图" : "周视图"}</button>` : ""}
  <div class="spacer"></div>
- ${["Settings", "Flow"].includes(page) ? "" : `<button id="today">今天</button><button id="prev" aria-label="上一天">‹</button><input type="date" id="day" value="${day}"><button id="next" aria-label="下一天">›</button>`}
+ ${["Settings", "Flow", "Agents"].includes(page) ? "" : `<button id="today">今天</button><button id="prev" aria-label="上一天">‹</button><input type="date" id="day" value="${day}"><button id="next" aria-label="下一天">›</button>`}
  <button id="record" class="${st.Recording ? "on" : ""}">${st.Recording ? "暂停记录" : "开始记录"}</button>`;
   if ($("#day")) {
     $("#day").onchange = (e) => {
@@ -208,6 +215,10 @@ async function render() {
   };
   const host = $("#page");
   host.className = page;
+  if (page === "Agents") {
+    await agentsPage(token);
+    return;
+  }
   if (page === "Settings") {
     settings();
     return;
