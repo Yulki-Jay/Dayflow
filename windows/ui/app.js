@@ -123,7 +123,9 @@ async function refresh() {
     st.Capture ||
       st.Analysis ||
       (!st.Recording
-        ? "记录已暂停"
+        ? st.ResumeAt
+          ? "暂停至 " + new Date(st.ResumeAt * 1000).toLocaleTimeString()
+          : "记录已暂停"
         : st.LastCapture
           ? "最近采样 " + st.LastCapture
           : "等待符合条件的前台窗口"),

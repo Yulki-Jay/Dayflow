@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testApp(t *testing.T) *App {
@@ -56,4 +57,33 @@ func TestPeerLookup(t *testing.T) {
 		t.Fatal(hist)
 	}
 	check(t, a.ClearChat())
+}
+
+func TestPause(t *testing.T) {
+	a := testApp(t)
+	c := a.Settings()
+	c.Enabled = true
+	check(t, a.Save(c, "", "", false, false))
+	now := time.Now()
+	check(t, a.pauseUntil(now.Add(time.Minute)))
+	a.resumeIfDue(now)
+	if a.Settings().Enabled {
+		t.Fatal("premature resume")
+	}
+	restarted, e := newApp(t.Context(), a.s, a.os)
+	check(t, e)
+	restarted.resumeIfDue(now.Add(2 * time.Minute))
+	if restarted.Settings().Enabled {
+		t.Fatal("unexpected resume after restart")
+	}
+	a.resumeIfDue(now.Add(2 * time.Minute))
+	if !a.Settings().Enabled {
+		t.Fatal("failed to resume")
+	}
+	check(t, a.pauseUntil(now.Add(time.Minute)))
+	check(t, a.Record(false))
+	a.resumeIfDue(now.Add(2 * time.Minute))
+	if a.Settings().Enabled {
+		t.Fatal("manual pause was ignored")
+	}
 }

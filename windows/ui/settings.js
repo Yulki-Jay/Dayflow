@@ -33,7 +33,7 @@ function settings() {
  ${toggle("AutoSync", "启动时及每 15 分钟同步时间线与日报")}
  ${toggle("Media", "上传截图及缩略图（远端无端到端加密）")}
  <p>手动同步也会发布本机全部留存日期。关闭媒体或本机清理不会删除远端媒体。请勿与他人共享目录。</p>
- <div class="row wrap"><button id="sync">保存并立即同步</button><button id="cancelSync">取消同步</button></div>
+ <div class="row wrap"><button id="sync">保存并立即同步</button><button id="cancelSync">取消同步</button><button id="clearPeers">清除同步缓存</button></div>
  </article>
  <article><h2>导出 Markdown</h2><div class="row wrap"><input type="date" id="from" value="${day}">至<input type="date" id="to" value="${day}"><button id="export">导出时间线</button></div></article></div>`;
   function draw() {
@@ -127,6 +127,14 @@ function settings() {
     });
   };
   $("#cancelSync").onclick = () => api.CancelSync();
+  $("#clearPeers").onclick = () =>
+    confirmAction(
+      "移除本机缓存的所有远程快照？下次同步会重新拉取。",
+      async () => {
+        await api.ClearPeers();
+        toast("已清除同步缓存");
+      },
+    );
   $("#purge").onclick = () =>
     confirmAction(
       "清除所有本机截图？活动卡片与已上传的媒体会保留。",

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 )
 
 //go:embed ui
@@ -67,12 +68,20 @@ func (d *Desktop) tray() {
 		systray.SetOnRClick(func(m systray.IMenu) { m.ShowMenu() })
 		systray.CreateMenu()
 		systray.AddMenuItem("打开 Dayflow", "").Click(d.show)
-		systray.AddMenuItem("开始 / 暂停记录", "").Click(func() {
+		toggle := systray.AddMenuItem("开始记录", "")
+		toggle.Click(func() {
 			if e := d.app.Record(!d.app.Settings().Enabled); e != nil {
 				alert(e.Error())
 				d.show()
 			}
 		})
+		for _, n := range []int{5, 15, 30, 60} {
+			systray.AddMenuItem(fmt.Sprintf("暂停 %d 分钟", n), "").Click(func() {
+				if e := d.app.pauseUntil(time.Now().Add(time.Duration(n) * time.Minute)); e != nil {
+					alert(e.Error())
+				}
+			})
+		}
 		systray.AddMenuItem("立即分析", "").Click(func() {
 			go func() {
 				if e := d.app.Analyze(0); e != nil {
@@ -82,6 +91,31 @@ func (d *Desktop) tray() {
 		})
 		systray.AddSeparator()
 		systray.AddMenuItem("退出", "").Click(d.Quit)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		var previous string
+		for {
+			d.app.mu.RLock()
+			on, resume := d.app.cfg.Enabled, d.app.status.ResumeAt
+			d.app.mu.RUnlock()
+			label, action := "已暂停", "开始记录"
+			if on {
+				label, action = "正在记录", "暂停记录"
+			} else if resume > 0 {
+				label = "暂停至 " + time.Unix(resume, 0).Format("15:04")
+				action = "立即恢复记录"
+			}
+			if label != previous {
+				systray.SetTooltip("Dayflow · " + label)
+				toggle.SetTitle(action)
+				previous = label
+			}
+			select {
+			case <-d.app.ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
 	}, func() {})
 }
 func launch() error {

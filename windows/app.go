@@ -37,7 +37,7 @@ type Status struct {
 	Recording, Syncing, Analyzing, HasKey, HasPassword        bool
 	Pending, Bytes                                            int64
 	Today, Device, LastCapture, Analysis, DAV, Capture, Focus string
-	Until                                                     int64
+	Until, ResumeAt                                           int64
 }
 
 func newApp(ctx context.Context, s *store, p platform) (*App, error) {
@@ -135,7 +135,41 @@ func (a *App) Record(on bool) error {
 	}
 	c := a.cfg
 	c.Enabled = on
-	return a.persist(c)
+	if e := a.persist(c); e != nil {
+		return e
+	}
+	a.status.ResumeAt = 0
+	return nil
+}
+
+// A timed pause persists as "off". Only the running process can resume it.
+func (a *App) pauseUntil(deadline time.Time) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.cfg.Enabled {
+		return errors.New("当前未在记录")
+	}
+	v := a.cfg
+	v.Enabled = false
+	if e := a.persist(v); e != nil {
+		return e
+	}
+	a.status.ResumeAt = deadline.Unix()
+	return nil
+}
+
+func (a *App) resumeIfDue(now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.status.ResumeAt == 0 || a.status.ResumeAt > now.Unix() {
+		return
+	}
+	a.status.ResumeAt = 0
+	v := a.cfg
+	v.Enabled = true
+	if e := a.persist(v); e != nil {
+		a.status.Capture = e.Error()
+	}
 }
 func (a *App) Analyze(id int64) (err error) {
 	if !a.analyzing.TryLock() {
@@ -239,7 +273,15 @@ func (a *App) Image(owner, day, id string) (string, error) {
 	}
 	return base64.StdEncoding.EncodeToString(b), nil
 }
+func (a *App) ClearPeers() error {
+	a.CancelSync()
+	a.syncing.Lock()
+	defer a.syncing.Unlock()
+	_, e := a.s.Exec("DELETE FROM peers")
+	return e
+}
 func (a *App) ClearImages() error {
+	a.CancelSync()
 	if _, e := a.s.Exec("DELETE FROM pictures"); e != nil {
 		return e
 	}
@@ -369,6 +411,7 @@ func (a *App) run() {
 		case <-a.ctx.Done():
 			return
 		case now := <-tick.C:
+			a.resumeIfDue(now)
 			c := a.Settings()
 			a.mu.Lock()
 			done := a.status.Until > 0 && now.Unix() >= a.status.Until
