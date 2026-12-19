@@ -46,7 +46,7 @@ with (out / "THIRD-PARTY-NOTICES.txt").open("w", encoding="utf-8") as notices:
                 notices.write(f"\n\n{name} ({file.name})\n\n")
                 notices.write(file.read_text(encoding="utf-8"))
 
-nsis = shutil.which("makensis")
+nsis = os.environ.get("MAKENSIS") or shutil.which("makensis")
 if not nsis:
     nsis = r"C:\Program Files (x86)\NSIS\makensis.exe"
 prefix = "/" if os.name == "nt" else "-"
