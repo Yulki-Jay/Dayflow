@@ -44,3 +44,16 @@ Go 测试通过。覆盖 Swift 契约样本、凌晨边界、禁止不安全的�
 - Windows 发送快照前保存待写内容摘要，用于识别 PUT 后进程中断。设备 ID、内容摘要、强 ETag 和条件请求共同限制更新。首次发布使用 If-None-Match。既有媒体默认保留。
 - 最终 Linux 下 Go 模块校验、单元测试、竞态检测、Windows vet 和 Playwright 通过。普通 Go 测试覆盖率 67.1%，不含 Windows 专属文件与可选浏览器测试。Windows 测试 EXE 在隔离 Wine 桌面通过 18 项，可选浏览器测试独立运行。最终安装包经 Wine 静默安装、文件比对、卸载和 SHA-256 校验。Windows GitHub Actions 未运行。
 - 待实机复核 Windows 首启及 WebView2 自动安装，窗口缩放、锁屏、托盘、长时间录制、开机启动、真实模型和 DAV 服务，以及 macOS 全量构建与双机同步。详见 [Windows 说明](../../windows/README.md)。
+
+## 官方 2.9.11 对齐记录
+
+2026-12-19 再次核对 JerryZLiu/Dayflow 的 HEAD 为 343fe6b。Windows 0.1.0 的倒计时、单卡片和 OpenAI 接口不覆盖所有原版路径。以下分别记录已落地行为、验证和仍需核对部分。
+
+| 官方依据 | Windows 实现与验证 | 差异或外部条件 |
+| --- | --- | --- |
+| FlowDistractionAgent、FlowAgentSettings | 逐分钟取有效样本，目标勾选，暂停恢复，分心切换和提醒退避，三次检查错误停用。模拟模型及浏览器回归通过 | 使用系统消息提醒，未移植桌面角色动画、官方托管会话 |
+| StorageManager+DayGoals、TimelineReview | 分类目标、跳过、专注/中性/分心、局部覆盖及清除、连续回顾。区间和交互测试通过 | 目标及评分保存在本机 |
+| dayflow-cli/MCPServer.swift | 实现八项查询和六项编辑工具，首选项单独授权，按当前 SID 限制本机命名管道。JSON-RPC 分发和撤销测试通过 | 客户端使用设置中的配置连接，需要运行桌面端 |
+| GeminiDirectProvider、ChatCLIProcessRunner | Gemini 原生接口、Codex 和 Claude 非交互会话、图文输入、生成提示词。模拟 HTTP 及 CLI 测试通过 | 使用各自账户，未调用真实服务，无 CLI 自动更新 |
+| RecordingPrivacy、SiteCategoryCatalog、PrivacyShield | 复制上游 MIT 域名清单至 sites.json。Windows UI Automation 读取前台浏览器主机名，Windows OCR 按行遮挡，失败丢帧。规则、像素、域名和脚本语法测试通过 | 使用本地规则，未使用官方订阅模型。WinRT 与具体浏览器需 Windows 实测 |
+| FrameStore、Timelapse | 最高 720/1080 像素高，分段 MP4，最后一帧验证后事务替换 JPEG，H.264 延时导出及 WebDAV 帧清单。真实 FFmpeg 六帧解码和模拟上传通过 | 可选 FFmpeg，按已分析卡片切段，最长 600 秒或 120 帧，仍支持 JPEG |
