@@ -45,7 +45,7 @@ function settings() {
  <article><h2>模型</h2>
 <label>服务<select id="cProvider"><option value="compatible">OpenAI 兼容接口</option><option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option><option value="gemini">Google Gemini</option><option value="codex">ChatGPT · Codex CLI</option><option value="claude">Claude Code CLI</option></select></label>
  ${toggle("AI", "启用智能分析，发送窗口标题与活动信息")}
- ${toggle("Vision", "额外发送每批最多 12 张截图，需要视觉模型")}
+ ${toggle("Vision", "额外发送每批最多 15 张截图，需要视觉模型")}
  <p>默认使用本机 Ollama。LM Studio 通常使用 http://127.0.0.1:1234/v1 。远程接口请使用 HTTPS。更换地址需重新填写密钥。</p>
  ${field("Endpoint", "接口地址（含 /v1 或完整 chat/completions 路径）")}
  <div class="row wrap">${field("Model", "模型 ID")}${field("Language", "输出语言")}</div>

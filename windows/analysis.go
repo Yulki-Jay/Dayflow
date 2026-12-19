@@ -201,33 +201,8 @@ func describe(c Config, g []sample) Activity {
 	return a
 }
 
-func (s *store) enrich(ctx context.Context, m model, g []sample, a Activity) (Activity, error) {
-	if !m.cfg.AI || a.Category == m.cfg.Categories[len(m.cfg.Categories)-1].Name {
-		return a, nil
-	}
-	var images [][]byte
-	if m.cfg.Vision {
-		count := min(12, len(g))
-		for i := 0; i < count; i++ {
-			p := g[i*(len(g)-1)/max(1, count-1)]
-			if b, e := s.image(p.ID); e == nil {
-				images = append(images, b)
-			}
-		}
-	}
-	cats, _ := json.Marshal(m.cfg.Categories)
-	system := "Summarize one interval in a work journal. Return JSON only: {\"title\":\"specific short action\",\"category\":\"exact category name\",\"subcategory\":\"\",\"summary\":\"concise evidence-based recap\",\"detailedSummary\":\"timestamped steps\",\"appSites\":{\"primary\":\"main app or domain\",\"secondary\":\"\"},\"distractions\":[{\"startTime\":\"h:mm AM\",\"endTime\":\"h:mm AM\",\"title\":\"brief unrelated detour\",\"summary\":\"\"}]}. Use [] if no detours. Categories: " + string(cats)
-	system += " Additional journal preferences: " + m.cfg.CardPrompt
-	out, e := m.complete(ctx, system, a.From+" – "+a.To+"\n"+a.Detail, images)
-	if e != nil {
-		return a, e
-	}
-	var result Activity
-	left, right := strings.Index(out, "{"), strings.LastIndex(out, "}")
-	if left < 0 || right <= left || json.Unmarshal([]byte(out[left:right+1]), &result) != nil || strings.TrimSpace(result.Title) == "" || result.Summary == "" {
-		return a, errors.New("模型未返回有效的活动 JSON")
-	}
-	for _, cat := range m.cfg.Categories {
+func applyContent(c Config, a, result Activity) Activity {
+	for _, cat := range c.Categories {
 		if strings.EqualFold(cat.Name, result.Category) {
 			a.Category = cat.Name
 			break
@@ -246,7 +221,7 @@ func (s *store) enrich(ctx context.Context, m model, g []sample, a Activity) (Ac
 	for i := range a.Distractions {
 		a.Distractions[i].ID = uuid.NewString()
 	}
-	return a, nil
+	return a
 }
 
 // Ignore momentary switches but give a sustained application change its own
@@ -288,7 +263,7 @@ func (s *store) analyze(ctx context.Context, m model, force bool) error {
 		if !m.cfg.AI {
 			group = localSegment(group)
 		}
-		a, e := s.enrich(ctx, m, group, describe(m.cfg, group))
+		parts, e := s.infer(ctx, m, group, true)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -297,7 +272,7 @@ func (s *store) analyze(ctx context.Context, m model, force bool) error {
 		if e != nil {
 			retry = m.scope()
 		}
-		if saveErr := s.saveBatch(group, a, retry); saveErr != nil {
+		if saveErr := s.saveParts(parts, retry); saveErr != nil {
 			return saveErr
 		}
 		if e != nil {
@@ -343,10 +318,11 @@ func (s *store) retryCard(ctx context.Context, m model, id int64, automatic bool
 	if len(g) == 0 {
 		return errors.New("原始采样已清理")
 	}
-	a, e := s.enrich(ctx, m, g, describe(m.cfg, g))
+	parts, e := s.infer(ctx, m, g, false)
 	if e != nil {
 		return e
 	}
+	a := parts[0].card
 	a.ID = id
 	b, e := json.Marshal(a)
 	if e != nil {

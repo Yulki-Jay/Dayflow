@@ -206,35 +206,41 @@ func (s *store) commitBatch(group []sample, a Activity) error {
 }
 
 func (s *store) saveBatch(group []sample, a Activity, retryProvider string) error {
+	return s.saveParts([]activityPart{{group, a}}, retryProvider)
+}
+func (s *store) saveParts(parts []activityPart, retryProvider string) error {
 	tx, e := s.Begin()
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback()
-	r, e := tx.Exec("INSERT INTO cards(day) VALUES(?)", a.Day)
-	if e != nil {
-		return e
-	}
-	if a.ID, e = r.LastInsertId(); e != nil {
-		return e
-	}
-	b, e := json.Marshal(a)
-	if e != nil {
-		return e
-	}
-	if _, e = tx.Exec("UPDATE cards SET body=? WHERE id=?", b, a.ID); e != nil {
-		return e
-	}
-	r, e = tx.Exec("UPDATE samples SET card=? WHERE card=0 AND id BETWEEN ? AND ?", a.ID, group[0].ID, group[len(group)-1].ID)
-	if e != nil {
-		return e
-	}
-	if n, _ := r.RowsAffected(); n != int64(len(group)) {
-		return errors.New("采样已变更，请重试")
-	}
-	if retryProvider != "" {
-		if _, e = tx.Exec("INSERT INTO retries VALUES(?,?,?,0)", a.ID, retryProvider, time.Now().Add(2*time.Minute).Unix()); e != nil {
+	for _, part := range parts {
+		group, a := part.samples, part.card
+		r, e := tx.Exec("INSERT INTO cards(day) VALUES(?)", a.Day)
+		if e != nil {
 			return e
+		}
+		if a.ID, e = r.LastInsertId(); e != nil {
+			return e
+		}
+		b, e := json.Marshal(a)
+		if e != nil {
+			return e
+		}
+		if _, e = tx.Exec("UPDATE cards SET body=? WHERE id=?", b, a.ID); e != nil {
+			return e
+		}
+		r, e = tx.Exec("UPDATE samples SET card=? WHERE card=0 AND id BETWEEN ? AND ?", a.ID, group[0].ID, group[len(group)-1].ID)
+		if e != nil {
+			return e
+		}
+		if n, _ := r.RowsAffected(); n != int64(len(group)) {
+			return errors.New("采样已变更，请重试")
+		}
+		if retryProvider != "" {
+			if _, e = tx.Exec("INSERT INTO retries VALUES(?,?,?,0)", a.ID, retryProvider, time.Now().Add(2*time.Minute).Unix()); e != nil {
+				return e
+			}
 		}
 	}
 	return tx.Commit()
