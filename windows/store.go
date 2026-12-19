@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -33,7 +34,15 @@ func openStore(path string) (*store, error) {
  CREATE TABLE IF NOT EXISTS samples(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT,at INTEGER,span INTEGER,app TEXT,title TEXT,idle INTEGER,card INTEGER DEFAULT 0);
  CREATE INDEX IF NOT EXISTS pending ON samples(card,id);
  CREATE INDEX IF NOT EXISTS daily ON samples(day,id);
+ CREATE TABLE IF NOT EXISTS segments(id INTEGER PRIMARY KEY,data BLOB);
+ CREATE TABLE IF NOT EXISTS offsets(id INTEGER PRIMARY KEY,segment INTEGER,idx INTEGER);
+ CREATE INDEX IF NOT EXISTS segmentFrames ON offsets(segment);
  CREATE TABLE IF NOT EXISTS pictures(id INTEGER PRIMARY KEY,size INTEGER,data BLOB);
+ CREATE TRIGGER IF NOT EXISTS deleteOffset AFTER DELETE ON pictures
+ BEGIN
+ DELETE FROM segments WHERE id=OLD.id;
+ DELETE FROM offsets WHERE id=OLD.id;
+ END;
  CREATE INDEX IF NOT EXISTS pictureSizes ON pictures(size);
  CREATE TABLE IF NOT EXISTS cards(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT,body BLOB);
  CREATE INDEX IF NOT EXISTS byDay ON cards(day,id);
@@ -96,7 +105,8 @@ func (s *store) prune(c Config, now time.Time) error {
 	// Keep metadata for pending analysis, even when its image expires.
 	cutoff := now.AddDate(0, 0, -c.Retention).Unix()
 	_, e := s.Exec(`DELETE FROM pictures WHERE id IN (SELECT id FROM samples WHERE at<?)
- OR id IN (SELECT id FROM (SELECT id,sum(size) OVER(ORDER BY id DESC) total FROM pictures) WHERE total>?)`, cutoff, int64(c.LimitMB)<<20)
+ OR id IN (SELECT id FROM offsets WHERE segment IN (SELECT segment FROM offsets JOIN samples USING(id) WHERE at<?))
+ OR id IN (SELECT id FROM (SELECT id,sum(size) OVER(ORDER BY id DESC) total FROM pictures) WHERE total>?)`, cutoff, cutoff, int64(c.LimitMB)<<20)
 	if e != nil {
 		return e
 	}
@@ -250,6 +260,13 @@ func (s *store) edit(id int64, title, category, summary string) error {
 func (s *store) image(id int64) ([]byte, error) {
 	var data []byte
 	e := s.QueryRow("SELECT data FROM pictures WHERE id=?", id).Scan(&data)
+	if e == nil && data == nil {
+		b, idx, e := s.segment(id)
+		if e != nil {
+			return nil, e
+		}
+		return decodeFrame(context.Background(), b, idx)
+	}
 	return data, e
 }
 func (s *store) list(q string, args ...any) ([]string, error) {

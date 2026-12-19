@@ -11,6 +11,8 @@ function settings() {
  <article><h2>记录与隐私</h2>
  ${toggle("Startup", "登录 Windows 时启动并最小化到托盘")}
  <div class="row wrap">${field("Interval", "采样间隔（1–60 秒）", "number")}${field("Retention", "截图保留天数", "number")}${field("LimitMB", "截图容量上限（MB）", "number")}</div>
+ ${toggle("HEVC", "后台压缩已分析画面为 HEVC 片段")}
+ <p>压缩、解码和延时视频导出需要 PATH 中提供 FFmpeg（libx265 和 libx264）。启用后请保留该工具。压缩失败会保留原图。</p>
  <label>最大截图高度<select id="cHeight"><option value="1080">1080 px</option><option value="720">720 px</option></select></label>
  ${toggle("PrivateWindows", "跳过标题标明隐私模式的浏览器窗口")}
  <details><summary>屏蔽网站和敏感信息</summary>

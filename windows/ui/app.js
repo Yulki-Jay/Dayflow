@@ -126,7 +126,8 @@ async function refresh() {
           String(remaining % 60).padStart(2, "0")
         : "00:00";
   $("footer").textContent = [
-    st.Capture ||
+    st.Video ||
+      st.Capture ||
       st.Analysis ||
       (!st.Recording
         ? st.ResumeAt
@@ -386,8 +387,10 @@ async function detail(v) {
  <div id="media"></div><h3>摘要</h3><p>${esc(v.summary)}</p>
  ${v.detailedSummary ? `<details open><summary>活动详情</summary><p>${esc(v.detailedSummary)}</p></details>` : ""}
  ${(v.distractions || []).map((x) => `<h3>分心 · ${esc(x.title)}</h3><p>${esc(x.startTime)} – ${esc(x.endTime)}　${esc(x.summary)}</p>`).join("")}
- ${local ? `<div class="row wrap"><button id="rate">评分</button><button id="edit">编辑</button><button id="retry">重新分析</button><button id="delete">删除</button></div>` : "<small>来自同步设备，仅供查看</small>"}`;
+ ${local ? `<div class="row wrap"><button id="video">导出延时视频</button><button id="rate">评分</button><button id="edit">编辑</button><button id="retry">重新分析</button><button id="delete">删除</button></div>` : "<small>来自同步设备，仅供查看</small>"}`;
   if (local) {
+    $("#video").onclick = (e) =>
+      operate(e.target, () => desktop.Timelapse(v.id));
     $("#rate").onclick = () => rateCard(v);
     $("#edit").onclick = () => editCard(v);
     $("#retry").onclick = () =>

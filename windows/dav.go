@@ -72,6 +72,8 @@ func (d dav) request(method, name string, body []byte, cond string) (reply, erro
 			}
 			if strings.HasSuffix(name, ".jpg") {
 				req.Header.Set("Content-Type", "image/jpeg")
+			} else if strings.HasSuffix(name, ".mp4") {
+				req.Header.Set("Content-Type", "video/mp4")
 			} else {
 				req.Header.Set("Content-Type", "application/json; charset=utf-8")
 			}

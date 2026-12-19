@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"golang.org/x/image/draw"
@@ -60,10 +61,14 @@ func (d dav) upload(dir, day string, snap *Snapshot) error {
 	for _, v := range m.Thumbnails {
 		thumbs[v.Activity] = true
 	}
-	send := func(b []byte) (string, error) {
+	send := func(b []byte, video bool) (string, error) {
 		hash := digest(b)
 		if !assets[hash] {
 			a := Asset{hash, "media/" + hash + ".jpg", "image/jpeg", len(b)}
+			if video {
+				a.Path = "media/" + hash + ".mp4"
+				a.Mime = "video/mp4"
+			}
 			file := path.Join(dir, a.Path)
 			if _, e := d.request("PUT", file, b, "*"); e != nil {
 				if !errors.Is(e, conflict) {
@@ -79,23 +84,53 @@ func (d dav) upload(dir, day string, snap *Snapshot) error {
 		}
 		return hash, nil
 	}
+	var lastSegment int64
+	var lastHash string
 	for _, r := range refs {
-		wantThumb := r.card > 0 && !thumbs[r.card]
-		if frames[r.id] && !wantThumb {
-			continue
-		}
-		b, e := d.s.image(r.id)
-		if e != nil {
+		if e := d.ctx.Err(); e != nil {
 			return e
 		}
+		wantThumb := r.card > 0 && !thumbs[r.card]
 		if !frames[r.id] {
-			hash, e := send(b)
+			var segment int64
+			var idx int
+			e = d.s.QueryRow("SELECT segment,idx FROM offsets WHERE id=?", r.id).Scan(&segment, &idx)
+			if e != nil && e != sql.ErrNoRows {
+				return e
+			}
+			var offset *int
+			var hash string
+			if segment > 0 {
+				offset = &idx
+				if segment != lastSegment {
+					b, _, e := d.s.segment(r.id)
+					if e != nil {
+						return e
+					}
+					lastHash, e = send(b, true)
+					if e != nil {
+						return e
+					}
+					lastSegment = segment
+				}
+				hash = lastHash
+			} else {
+				b, e := d.s.image(r.id)
+				if e != nil {
+					return e
+				}
+				hash, e = send(b, false)
+				if e != nil {
+					return e
+				}
+			}
+			m.Frames = append(m.Frames, Frame{r.id, iso(time.Unix(r.at, 0)), hash, offset})
+		}
+		if wantThumb {
+			b, e := d.s.image(r.id)
 			if e != nil {
 				return e
 			}
-			m.Frames = append(m.Frames, Frame{r.id, iso(time.Unix(r.at, 0)), hash, nil})
-		}
-		if wantThumb {
 			im, e := jpeg.Decode(bytes.NewReader(b))
 			if e != nil {
 				return e
@@ -104,7 +139,7 @@ func (d dav) upload(dir, day string, snap *Snapshot) error {
 			if e != nil {
 				return e
 			}
-			hash, e := send(small)
+			hash, e := send(small, false)
 			if e != nil {
 				return e
 			}

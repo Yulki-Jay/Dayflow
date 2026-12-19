@@ -125,6 +125,7 @@ func parseSnapshot(b []byte, day string) (s Snapshot, err error) {
 }
 
 type Config struct {
+	HEVC                                                                     bool
 	Shield, PrivateWindows                                                   bool
 	Height                                                                   int
 	Domains, MaskTerms                                                       string

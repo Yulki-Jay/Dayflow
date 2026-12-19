@@ -35,6 +35,16 @@ type Desktop struct {
 func (d *Desktop) Quit()                  { d.quitting.Store(true); wr.Quit(d.ctx) }
 func (d *Desktop) show()                  { wr.WindowUnminimise(d.ctx); wr.WindowShow(d.ctx) }
 func (d *Desktop) Copy(text string) error { return wr.ClipboardSetText(d.ctx, text) }
+func (d *Desktop) Timelapse(id int64) error {
+	target, e := wr.SaveFileDialog(d.ctx, wr.SaveDialogOptions{Title: "导出延时视频", DefaultFilename: fmt.Sprintf("Dayflow-%d.mp4", id), Filters: []wr.FileFilter{{DisplayName: "MP4", Pattern: "*.mp4"}}})
+	if e != nil || target == "" {
+		return e
+	}
+	if !strings.EqualFold(filepath.Ext(target), ".mp4") {
+		target += ".mp4"
+	}
+	return d.app.timelapse(id, target)
+}
 func (d *Desktop) Export(from, to string) error {
 	list, e := d.app.Range(from, to)
 	if e != nil {

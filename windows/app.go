@@ -24,6 +24,7 @@ type platform struct {
 	alert   func(string)
 }
 type App struct {
+	encoding                   sync.Mutex
 	configRev                  uint64
 	flow                       flowControl
 	ctx                        context.Context
@@ -36,6 +37,7 @@ type App struct {
 	cancelSync, cancelAnalysis context.CancelFunc
 }
 type Status struct {
+	Video                                                     string
 	ToolRev                                                   int64
 	LastTool, PipeError                                       string
 	FlowRev, Rest                                             int64
@@ -422,6 +424,9 @@ func (a *App) run() {
 			if now.After(analysis) {
 				analysis = now.Add(time.Minute)
 				go a.Analyze(-1)
+				if c.HEVC {
+					go a.compressNext()
+				}
 			}
 			if c.AutoSync && now.After(syncAt) {
 				syncAt = now.Add(15 * time.Minute)
