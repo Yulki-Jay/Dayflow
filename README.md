@@ -21,6 +21,10 @@
   </p>
 </div>
 
+## Windows
+
+This fork also includes a Windows 10/11 x64 desktop client. See the [Windows installation, privacy and build guide](windows/README.md) and [multi-device WebDAV setup](Dayflow/docs/webdav-timeline-sync.md#multiple-devices-windows-extension). The following sections describe the original Mac application.
+
 ## Automatic Timeline
 
 Dayflow turns raw screen activity into a chronological timeline of what you actually did, so you can reconstruct the day without timers or manual notes.

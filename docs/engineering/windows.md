@@ -37,3 +37,10 @@ Go 测试通过。覆盖 Swift 契约样本、凌晨边界、禁止不安全的�
 
 - 首轮 Ubuntu NSIS 3.08 生成的安装程序在 Wine 发生页错误，检查发现 PE 重定位表异常。切换至 NSIS 3.11 后重新构建，安装、逐字节对比安装后的 Dayflow.exe、卸载及校验和全部通过，构建脚本限制最低版本。
 - 在独立 Wine 12.0-rc2 + Xvfb 桌面以 Windows 测试二进制运行 13 项测试，含 Notepad 前台捕获、JPEG 解码、应用排除和 DPAPI 往返。Playwright 在 Linux 独立执行。Wine 不代表真实 Windows，原生 CI 另含安装、窗口标题和卸载检查。
+
+### 0.1.0 交付复核
+
+- 加入应用切换关系图、分类流向图、日报自动保存、离线切段与分类规则。失败批次落库，自动回填限最近 24 小时、每分钟最多一条、每条三次。更换模型服务或视觉策略隔离重试队列，编辑和删除撤销回填。
+- Windows 发送快照前保存待写内容摘要，用于识别 PUT 后进程中断。设备 ID、内容摘要、强 ETag 和条件请求共同限制更新。首次发布使用 If-None-Match。既有媒体默认保留。
+- 最终 Linux 下 Go 模块校验、单元测试、竞态检测、Windows vet 和 Playwright 通过。普通 Go 测试覆盖率 67.1%，不含 Windows 专属文件与可选浏览器测试。Windows 测试 EXE 在隔离 Wine 桌面通过 18 项，可选浏览器测试独立运行。最终安装包经 Wine 静默安装、文件比对、卸载和 SHA-256 校验。Windows GitHub Actions 未运行。
+- 待实机复核 Windows 首启及 WebView2 自动安装，窗口缩放、锁屏、托盘、长时间录制、开机启动、真实模型和 DAV 服务，以及 macOS 全量构建与双机同步。详见 [Windows 说明](../../windows/README.md)。
