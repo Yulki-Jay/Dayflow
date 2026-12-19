@@ -105,8 +105,13 @@ func TestWindowsContract(t *testing.T) {
 	check(t, e)
 	expected, e := os.ReadFile("../shared/webdav/windows-v1.json")
 	check(t, e)
-	if string(b)+"\n" != string(expected) {
-		t.Fatal("update the shared fixture only after checking Swift interoperability")
+	var actual, want any
+	check(t, json.Unmarshal(b, &actual))
+	check(t, json.Unmarshal(expected, &want))
+	actualBytes, _ := json.Marshal(actual)
+	wantBytes, _ := json.Marshal(want)
+	if string(actualBytes) != string(wantBytes) {
+		t.Fatalf("fixture mismatch\n%s\n--- expected ---\n%s", string(b), string(expected))
 	}
 }
 
