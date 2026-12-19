@@ -57,3 +57,10 @@ Go 测试通过。覆盖 Swift 契约样本、凌晨边界、禁止不安全的�
 | GeminiDirectProvider、ChatCLIProcessRunner | Gemini 原生接口、Codex 和 Claude 非交互会话、图文输入、生成提示词。模拟 HTTP 及 CLI 测试通过 | 使用各自账户，未调用真实服务，无 CLI 自动更新 |
 | RecordingPrivacy、SiteCategoryCatalog、PrivacyShield | 复制上游 MIT 域名清单至 sites.json。Windows UI Automation 读取前台浏览器主机名，Windows OCR 按行遮挡，失败丢帧。规则、像素、域名和脚本语法测试通过 | 使用本地规则，未使用官方订阅模型。WinRT 与具体浏览器需 Windows 实测 |
 | FrameStore、Timelapse | 最高 720/1080 像素高，分段 MP4，最后一帧验证后事务替换 JPEG，H.264 延时导出及 WebDAV 帧清单。真实 FFmpeg 六帧解码和模拟上传通过 | 可选 FFmpeg，按已分析卡片切段，最长 600 秒或 120 帧，仍支持 JPEG |
+
+### 0.1.0 后续对齐阶段
+
+- 连续时间线分析改为输出 `cards` 数组，带 45 分钟只读上下文，校验卡片边界连续、无重叠后单事务写入。跨凌晨测试覆盖时间标签和数据日。
+- 补齐每日目标、时间线区间评分、专注历史、代理 MCP、代理会话回顾、多会话问答、晨间简报、深色模式、应用图标、FFmpeg HEVC/H.264 和敏感信息预处理。
+- 最终回归使用 Go race、Windows vet、Playwright 浏览器测试、隔离 Wine 的原生采集测试。`release/Dayflow-0.1.0-windows-x64-setup.exe` 重新生成，大小约 5.3 MB，SHA-256 已验证。复用已初始化的 Wine 前缀完成静默安装、安装文件比对和卸载。
+- 新增 `MAKENSIS` 环境变量用于 Linux 或自定义 NSIS 路径。CI Windows 仍使用 NSIS 3.11+。
