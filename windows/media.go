@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"golang.org/x/image/draw"
 	"image"
@@ -115,7 +116,7 @@ func (d dav) upload(dir, day string, snap *Snapshot) error {
 }
 
 func (d dav) asset(owner, day, hash string) ([]byte, error) {
-	if !validDay(day) || owner != "mac" && !isDevice(owner) || len(hash) != 64 {
+	if _, err := hex.DecodeString(hash); err != nil || !validDay(day) || owner != "mac" && !isDevice(owner) || len(hash) != 64 {
 		return nil, errors.New("无效媒体标识")
 	}
 	var b []byte

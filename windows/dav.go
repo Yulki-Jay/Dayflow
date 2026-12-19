@@ -204,6 +204,22 @@ func (d dav) publish(day string, media bool) error {
 		return e
 	}
 	if r.status != 404 {
+		// If the previous process exited after PUT but before committing locally,
+		// recognise only the exact bytes recorded for that in-flight publication.
+		actual := digest(r.data)
+		if saved != actual {
+			var pending string
+			e = d.s.QueryRow("SELECT digest FROM publishing WHERE scope=? AND day=?", d.c.scope(), day).Scan(&pending)
+			if e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return e
+			}
+			if actual != pending {
+				return conflict
+			}
+			if _, e = d.s.Exec("INSERT OR REPLACE INTO published VALUES(?,?,?)", d.c.scope(), day, actual); e != nil {
+				return e
+			}
+		}
 		old, e := parseSnapshot(r.data, day)
 		if e != nil {
 			return e
@@ -226,7 +242,7 @@ func (d dav) publish(day string, media bool) error {
 	}
 	if !bytes.Equal(b, r.data) {
 		// Never adopt an unrelated revision, even if the server gave us a fresh tag.
-		if r.status != 404 && (saved != digest(r.data) || !strings.HasPrefix(cond, "\"") || !strings.HasSuffix(cond, "\"")) {
+		if r.status != 404 && (!strings.HasPrefix(cond, "\"") || !strings.HasSuffix(cond, "\"")) {
 			return conflict
 		}
 		snap.Generated = iso(time.Now())
@@ -234,12 +250,28 @@ func (d dav) publish(day string, media bool) error {
 		if e != nil {
 			return e
 		}
+		if len(b) > 32<<20 {
+			return errors.New("每日快照超过读取上限")
+		}
+		if _, e = d.s.Exec("INSERT OR REPLACE INTO publishing VALUES(?,?,?)", d.c.scope(), day, digest(b)); e != nil {
+			return e
+		}
 		if _, e = d.request("PUT", filename, b, cond); e != nil {
 			return e
 		}
 	}
-	_, e = d.s.Exec("INSERT OR REPLACE INTO published VALUES(?,?,?)", d.c.scope(), day, digest(b))
-	return e
+	tx, e := d.s.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("INSERT OR REPLACE INTO published VALUES(?,?,?)", d.c.scope(), day, digest(b)); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("DELETE FROM publishing WHERE scope=? AND day=?", d.c.scope(), day); e != nil {
+		return e
+	}
+	return tx.Commit()
 }
 
 func (d dav) run() error {
@@ -279,6 +311,7 @@ func (d dav) run() error {
 	if e != nil {
 		return e
 	}
+	ready := map[string]bool{}
 	for _, media := range []bool{false, true} {
 		if media && !d.c.Media {
 			break
@@ -287,11 +320,16 @@ func (d dav) run() error {
 			if !validDay(day) {
 				return errors.New("无效日期")
 			}
+			if media && !ready[day] {
+				continue
+			}
 			if e = d.publish(day, media); e != nil {
 				if errors.Is(e, unauthorized) || d.ctx.Err() != nil {
 					return e
 				}
 				problems = append(problems, fmt.Errorf("%s: %w", day, e))
+			} else {
+				ready[day] = true
 			}
 		}
 	}

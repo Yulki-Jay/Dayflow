@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -82,6 +83,11 @@ func TestMultiDevice(t *testing.T) {
 		check(t, d.s.analyze(t.Context(), model{c, ""}, true))
 		check(t, d.run())
 	}
+	// Simulate a crash between the remote commit and local receipt.
+	_, e = a.s.Exec("INSERT INTO publishing SELECT * FROM published")
+	check(t, e)
+	_, e = a.s.Exec("DELETE FROM published")
+	check(t, e)
 	a.c.Media = false
 	check(t, a.s.edit(1, "new", "Work", "test"))
 	check(t, a.run())
@@ -127,5 +133,29 @@ func TestDAVRetry(t *testing.T) {
 	d := dav{ctx: t.Context(), c: Config{Server: srv.URL}}
 	if _, e := d.request("GET", "test", nil, ""); !errors.Is(e, unauthorized) || calls != 2 {
 		t.Fatal(calls, e)
+	}
+}
+
+func TestDAVCancelAndRedirect(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/unexpected", http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/unexpected" {
+			t.Error("followed redirect")
+		}
+		cancel()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	d := dav{ctx: ctx, c: Config{Server: srv.URL}}
+	if _, e := d.request("GET", "redirect", nil, ""); e == nil {
+		t.Fatal("accepted redirect")
+	}
+	if _, e := d.request("GET", "cancel", nil, ""); !errors.Is(e, context.Canceled) {
+		t.Fatal(e)
 	}
 }
