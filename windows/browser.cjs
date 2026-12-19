@@ -85,6 +85,10 @@ require("node:readline")
   await p.click("#ask");
   await p.waitForSelector(".reply");
   assert.match(await p.innerText(".reply"), /安全测试/);
+  await p.click("#stats");
+  await p.waitForSelector("#chatCharts .stat");
+  await p.click("#newChat");
+  await p.waitForSelector("#history .empty");
   await p.click("[data-page=Flow]");
   await p.click("#focus");
   await p.waitForSelector("text=结束专注");

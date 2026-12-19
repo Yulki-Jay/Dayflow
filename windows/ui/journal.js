@@ -226,32 +226,3 @@ function daily() {
       await saveNote(false);
     });
 }
-async function chat(token) {
-  const hist = (await api.History()) || [];
-  if (token !== sequence) return;
-  $("#page").innerHTML =
-    `<div class="conversation"><div class="row wrap"><b>${cfg.AI ? "向时间线提问" : "离线关键词检索"}</b><div class="spacer"></div><input type="date" id="from" value="${shift(day, -6)}"> 至 ${day}<button id="clearChat">清空</button></div><div id="history">${hist.map((v, i) => `<p class="${i % 2 ? "reply" : "message"}">${esc(v)}</p>`).join("")}</div><div class="row"><input id="question" placeholder="${cfg.AI ? "本周有哪些值得回顾的工作？" : "输入应用名、标题或关键词"}"><button id="ask" class="primary">发送</button></div><small>${cfg.AI ? "提问会发送所选范围内各设备的活动摘要及最近三轮对话。" : "开启模型后可以用自然语言提问。"}</small></div>`;
-  const history = $("#history");
-  history.scrollTop = history.scrollHeight;
-  $("#clearChat").onclick = () =>
-    confirmAction("删除本机所有问答？", async () => {
-      await api.ClearChat();
-      render();
-    });
-  $("#question").onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing) $("#ask").click();
-  };
-  $("#ask").onclick = (e) =>
-    operate(e.target, async () => {
-      const question = $("#question").value.trim();
-      if (!question) return;
-      const reply = await api.Ask($("#from").value, day, question, true);
-      if (token !== sequence) return;
-      history.insertAdjacentHTML(
-        "beforeend",
-        `<p class="message">${esc(question)}</p><p class="reply">${esc(reply)}</p>`,
-      );
-      history.scrollTop = history.scrollHeight;
-      $("#question").value = "";
-    });
-}

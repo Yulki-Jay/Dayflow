@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 )
@@ -24,6 +23,7 @@ type platform struct {
 	alert   func(string)
 }
 type App struct {
+	cancelQuestion             context.CancelFunc
 	daily                      sync.Mutex
 	encoding                   sync.Mutex
 	configRev                  uint64
@@ -132,6 +132,9 @@ func (a *App) Save(c Config, key, password string, clearKey, clearPassword bool)
 	c.Onboarded = true
 	if e := a.persist(settings{c, secrets{key, password}}); e != nil {
 		return e
+	}
+	if a.cancelQuestion != nil {
+		a.cancelQuestion()
 	}
 	if a.cancelAnalysis != nil {
 		a.cancelAnalysis()
@@ -345,68 +348,6 @@ func (a *App) Range(from, to string) ([]Journal, error) {
 	return result, rows.Err()
 }
 
-func (a *App) History() ([]string, error) {
-	return a.s.list("SELECT message FROM (SELECT id,message FROM chat ORDER BY id DESC LIMIT 80) ORDER BY id")
-}
-func (a *App) ClearChat() error {
-	a.chat.Lock()
-	defer a.chat.Unlock()
-	_, e := a.s.Exec("DELETE FROM chat")
-	return e
-}
-func (a *App) Ask(from, to, question string, save bool) (string, error) {
-	if !a.chat.TryLock() {
-		return "", errors.New("请等待上一条回答")
-	}
-	defer a.chat.Unlock()
-	days, e := a.Range(from, to)
-	if e != nil {
-		return "", e
-	}
-	var text strings.Builder
-	for _, d := range days {
-		for _, v := range d.Data.Activities {
-			fmt.Fprintf(&text, "%s %s %s-%s [%s] %s %s %s\n", d.Day, d.Owner, v.From, v.To, v.Category, v.Sites.Primary, v.Title, v.Summary)
-		}
-	}
-	if text.Len() == 0 {
-		return "", errors.New("所选日期暂无活动")
-	}
-	if text.Len() > 120000 {
-		return "", errors.New("记录较多，请缩短日期范围")
-	}
-	c := a.current()
-	answer := text.String()
-	if c.AI {
-		history := ""
-		if save {
-			items, e := a.History()
-			if e != nil {
-				return "", e
-			}
-			history = strings.Join(items[max(0, len(items)-6):], "\n")
-		}
-		answer, e = (model{c.Config, c.Key}).complete(a.ctx, "Answer from the journal only. Cite dates and times when relevant. Distinguish plans from recorded facts.", "Journal:\n"+text.String()+"\nRecent conversation:\n"+history+"\nRequest: "+question, nil)
-		if e != nil {
-			return "", e
-		}
-	} else {
-		var matches []string
-		for _, line := range strings.Split(answer, "\n") {
-			if strings.Contains(strings.ToLower(line), strings.ToLower(question)) {
-				matches = append(matches, line)
-			}
-		}
-		answer = strings.Join(matches, "\n")
-		if answer == "" {
-			answer = "未找到匹配记录。离线模式支持关键词检索，问答需要在设置中启用模型。"
-		}
-	}
-	if save {
-		_, e = a.s.Exec("INSERT INTO chat(role,message) VALUES('user',?),('assistant',?)", question, answer)
-	}
-	return answer, e
-}
 func (a *App) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()

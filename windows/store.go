@@ -57,8 +57,16 @@ func openStore(path string) (*store, error) {
  CREATE TABLE IF NOT EXISTS peers(scope TEXT,owner TEXT,day TEXT,etag TEXT,body BLOB,PRIMARY KEY(scope,owner,day));
  CREATE TABLE IF NOT EXISTS publishing(scope TEXT,day TEXT,digest TEXT,PRIMARY KEY(scope,day));
  CREATE TABLE IF NOT EXISTS published(scope TEXT,day TEXT,digest TEXT,PRIMARY KEY(scope,day));
+ CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY,title TEXT,changed INTEGER);
+ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,thread TEXT,role TEXT,message TEXT);
+ CREATE INDEX IF NOT EXISTS threadOrder ON messages(thread,id);
  CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY,role TEXT,message TEXT);
  CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY);
+ BEGIN IMMEDIATE;
+ INSERT OR IGNORE INTO conversations SELECT 'default','之前的问答',0 WHERE EXISTS(SELECT 1 FROM chat);
+ INSERT INTO messages(thread,role,message) SELECT 'default',role,message FROM chat ORDER BY id;
+ DELETE FROM chat;
+ COMMIT;
  `)
 	if e == nil {
 		_, e = db.Exec("INSERT OR IGNORE INTO prefs VALUES('device',?)", uuid.NewString())

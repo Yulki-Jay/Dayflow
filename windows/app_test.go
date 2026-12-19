@@ -87,3 +87,23 @@ func TestPause(t *testing.T) {
 		t.Fatal("manual pause was ignored")
 	}
 }
+func TestThreads(t *testing.T) {
+	a := testApp(t)
+	seedYesterday(t, a)
+	for _, id := range []string{"first", "second"} {
+		_, e := a.Question(id, "2026-09-16", "2026-09-16", id)
+		check(t, e)
+	}
+	check(t, a.RenameThread("first", "new name"))
+	check(t, a.DeleteThread("second"))
+	items, e := a.Threads()
+	check(t, e)
+	if len(items) != 1 || items[0].Title != "new name" {
+		t.Fatal(items)
+	}
+	hist, e := a.Messages("first")
+	check(t, e)
+	if len(hist) != 2 || hist[0] != "first" {
+		t.Fatal(hist)
+	}
+}
