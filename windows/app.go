@@ -24,6 +24,7 @@ type platform struct {
 	alert   func(string)
 }
 type App struct {
+	daily                      sync.Mutex
 	encoding                   sync.Mutex
 	configRev                  uint64
 	flow                       flowControl
@@ -37,6 +38,7 @@ type App struct {
 	cancelSync, cancelAnalysis context.CancelFunc
 }
 type Status struct {
+	DailyError                                                string
 	Video                                                     string
 	ToolRev                                                   int64
 	LastTool, PipeError                                       string
@@ -408,7 +410,7 @@ func (a *App) Ask(from, to, question string, save bool) (string, error) {
 func (a *App) run() {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
-	var next, analysis, syncAt, prune time.Time
+	var next, analysis, syncAt, prune, recap time.Time
 	for {
 		select {
 		case <-a.ctx.Done():
@@ -420,6 +422,10 @@ func (a *App) run() {
 			a.mu.RUnlock()
 			if a.finishFlow(now.Unix()) {
 				go a.os.alert("本轮专注已结束，休息一下吧。")
+			}
+			if c.AutoDaily && now.After(recap) {
+				recap = now.Add(5 * time.Minute)
+				go a.scheduleDaily(now)
 			}
 			if now.After(analysis) {
 				analysis = now.Add(time.Minute)

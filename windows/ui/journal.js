@@ -122,7 +122,7 @@ function daily() {
    cards.filter((c) => c.day === day),
    false,
  )}</article>
- <div class="row wrap"><h2>每日站会</h2><div class="spacer"></div><button id="generate">${cfg.AI ? "生成站会草稿" : "填入昨日活动"}</button><button id="copy">复制</button><button class="primary" id="saveNote">保存</button></div>
+ <div class="row wrap"><h2>每日站会</h2><div class="spacer"></div><button id="brief">晨间简报</button><button id="generate">${cfg.AI ? "生成站会草稿" : "填入昨日活动"}</button><button id="copy">复制</button><button class="primary" id="saveNote">保存</button></div>
  <div class="cols"><article><h2>昨日进展</h2><textarea id="high" placeholder="每行一条进展">${esc(high)}</textarea></article>
  <article><h2>今日计划</h2><textarea id="tasks">${esc(tasks)}</textarea><h2>遇到的阻碍</h2><textarea id="blocks">${esc(blocks)}</textarea></article></div>
  ${notes
@@ -188,6 +188,7 @@ function daily() {
     );
     toast("已复制");
   };
+  $("#brief").onclick = () => openBrief(day);
   $("#generate").onclick = (e) =>
     operate(e.target, async () => {
       const target = $("#high");

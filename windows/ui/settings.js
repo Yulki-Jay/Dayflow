@@ -48,6 +48,8 @@ function settings() {
  ${toggle("Forget", "删除已保存的密钥")}
  <label>补充摘要要求<textarea id="cCardPrompt">${esc(cfg.CardPrompt)}</textarea></label>
  <p id="cliHelp">命令行模式需要已登录的原生 EXE。数据将交给此工具及其模型服务，Codex 图片会写入临时目录并在调用结束时清除。</p>
+ ${toggle("AutoDaily", "自动生成晨间简报和站会草稿")}
+ <small>从最近三天选择有至少 180 分钟本机活动的一天。启用模型后会发送该日活动和最近三份站会。</small>
  <button id="test">保存并测试模型</button></article>
  <article><h2>活动分类</h2><p>说明供模型参考。离线模式按顺序匹配主要应用名和标题关键词，多个关键词以英文逗号分隔。没有匹配时使用首个分类。修改仅影响新卡片。</p><div id="categories"></div><button id="add">＋ 添加分类</button></article>
  <article><h2>WebDAV 同步</h2>

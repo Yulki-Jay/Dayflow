@@ -51,6 +51,8 @@ func openStore(path string) (*store, error) {
  BEGIN DELETE FROM retries WHERE card=NEW.id; END;
  CREATE TRIGGER IF NOT EXISTS cancelRemoved AFTER DELETE ON cards
  BEGIN DELETE FROM retries WHERE card=OLD.id; END;
+ CREATE TABLE IF NOT EXISTS briefs(day TEXT PRIMARY KEY,body BLOB);
+ CREATE TABLE IF NOT EXISTS attempts(day TEXT PRIMARY KEY,n INTEGER);
  CREATE TABLE IF NOT EXISTS notes(day TEXT PRIMARY KEY,body BLOB);
  CREATE TABLE IF NOT EXISTS peers(scope TEXT,owner TEXT,day TEXT,etag TEXT,body BLOB,PRIMARY KEY(scope,owner,day));
  CREATE TABLE IF NOT EXISTS publishing(scope TEXT,day TEXT,digest TEXT,PRIMARY KEY(scope,day));

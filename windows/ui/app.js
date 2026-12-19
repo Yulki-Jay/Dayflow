@@ -126,7 +126,8 @@ async function refresh() {
           String(remaining % 60).padStart(2, "0")
         : "00:00";
   $("footer").textContent = [
-    st.Video ||
+    st.DailyError ||
+      st.Video ||
       st.Capture ||
       st.Analysis ||
       (!st.Recording
