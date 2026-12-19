@@ -64,3 +64,8 @@ Go 测试通过。覆盖 Swift 契约样本、凌晨边界、禁止不安全的�
 - 补齐每日目标、时间线区间评分、专注历史、代理 MCP、代理会话回顾、多会话问答、晨间简报、深色模式、应用图标、FFmpeg HEVC/H.264 和敏感信息预处理。
 - 最终回归使用 Go race、Windows vet、Playwright 浏览器测试、隔离 Wine 的原生采集测试。`release/Dayflow-0.1.0-windows-x64-setup.exe` 重新生成，大小约 5.3 MB，SHA-256 已验证。复用已初始化的 Wine 前缀完成静默安装、安装文件比对和卸载。
 - 新增 `MAKENSIS` 环境变量用于 Linux 或自定义 NSIS 路径。CI Windows 仍使用 NSIS 3.11+。
+
+
+### 发布流程
+
+`.github/workflows/release-cross-platform.yml` 在 `v*-windows-macos` 标签上同时构建 Windows x64 NSIS 安装包和 macOS Release `.app`。macOS CI 使用无签名构建，因为仓库当前没有可用的 Apple Developer 证书或 notarization 凭据。要得到可直接分发的 macOS DMG，需要在带证书的 macOS 环境执行 `scripts/release_dmg.sh`。

@@ -1,0 +1,68 @@
+name: Cross-platform release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        required: true
+        description: Release tag, for example v0.1.0-windows-macos
+  push:
+    tags:
+      - 'v*-windows-macos'
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: windows/go.mod
+          cache-dependency-path: windows/go.sum
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y --no-progress
+      - name: Build Windows installer
+        working-directory: windows
+        shell: pwsh
+        run: python package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dayflow-windows
+          path: |
+            release/Dayflow-*-windows-x64-setup.exe
+            release/Dayflow-*-windows-x64-setup.exe.sha256
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS app without signing credentials
+        run: |
+          xcodebuild -project Dayflow/Dayflow.xcodeproj -scheme Dayflow -configuration Release \
+            -derivedDataPath build CODE_SIGN_IDENTITY="" CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO build
+          test -d build/Build/Products/Release/Dayflow.app
+          ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Dayflow.app release/Dayflow-macos-unsigned.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dayflow-macos
+          path: release/Dayflow-macos-unsigned.zip
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "$TAG" = "main" ]; then TAG="${{ inputs.tag }}"; fi
+          test -n "$TAG"
+          gh release create "$TAG" artifacts/dayflow-windows/* artifacts/dayflow-macos/* \
+            --repo "$GITHUB_REPOSITORY" --title "Dayflow $TAG" \
+            --notes "Windows x64 installer and macOS app build. The macOS artifact is unsigned because this CI job has no Apple signing credentials."
