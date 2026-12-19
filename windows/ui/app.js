@@ -196,7 +196,7 @@ async function render() {
     `<h1>${page === "Timeline" ? "Timeline" : pages[page]}</h1>
  ${page === "Timeline" ? `<button id="switch">${weekView ? "日视图" : "周视图"}</button>` : ""}
  <div class="spacer"></div>
- ${["Settings", "Flow", "Agents"].includes(page) ? "" : `<button id="today">今天</button><button id="prev" aria-label="上一天">‹</button><input type="date" id="day" value="${day}"><button id="next" aria-label="下一天">›</button>`}
+ ${["Settings", "Flow"].includes(page) ? "" : `<button id="today">今天</button><button id="prev" aria-label="上一天">‹</button><input type="date" id="day" value="${day}"><button id="next" aria-label="下一天">›</button>`}
  <button id="record" class="${st.Recording ? "on" : ""}">${st.Recording ? "暂停记录" : "开始记录"}</button>`;
   if ($("#day")) {
     $("#day").onchange = (e) => {
