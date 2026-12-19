@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,5 +81,31 @@ func TestPrivacy(t *testing.T) {
 		if _, e := endpoint(raw); e == nil {
 			t.Fatal(raw)
 		}
+	}
+}
+
+func TestWindowsContract(t *testing.T) {
+	s := testStore(t)
+	const day = "2026-09-17"
+	mac, e := parseSnapshot(fixture(t), day)
+	check(t, e)
+	c := defaults()
+	c.Categories = mac.Categories
+	const id = "f51267a6-2efa-4269-8148-7499c73f62d1"
+	s.device = id
+	check(t, s.add(sample{Day: day}, nil))
+	check(t, s.commitBatch([]sample{{ID: 1}}, mac.Activities[0]))
+	check(t, s.note(day, mac.Standups[0].Payload))
+	w, e := s.local(c, day)
+	check(t, e)
+	w.Generated = mac.Generated
+	w.Standups[0].Created = mac.Generated
+	w.Standups[0].Updated = mac.Generated
+	b, e := json.MarshalIndent(w, "", "  ")
+	check(t, e)
+	expected, e := os.ReadFile("../shared/webdav/windows-v1.json")
+	check(t, e)
+	if string(b)+"\n" != string(expected) {
+		t.Fatal("update the shared fixture only after checking Swift interoperability")
 	}
 }

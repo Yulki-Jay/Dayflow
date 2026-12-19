@@ -60,6 +60,18 @@ struct WebDAVConfiguration: Sendable, Equatable {
     return daily
   }
 
+  var deviceDirectoryID: String? {
+    let parts = normalizedRemotePathComponents
+    guard parts.count >= 2, parts[parts.count - 2] == "devices",
+      let id = parts.last, UUID(uuidString: id) != nil else { return nil }
+    return id
+  }
+
+  var sharedDirectory: String {
+    let parts = normalizedRemotePathComponents
+    return parts.dropLast(deviceDirectoryID == nil ? 0 : 2).joined(separator: "/")
+  }
+
   var validationMessage: String? {
     guard normalizedServerURL != nil else {
       return String(localized: "Enter a valid HTTP or HTTPS WebDAV URL.")
@@ -89,6 +101,16 @@ enum WebDAVTimelinePreferences {
   }
 
   static let defaultRemotePath = "Dayflow"
+
+  static let deviceID: String = {
+    let key = "webDAVTimelineDeviceID"
+    if let value = UserDefaults.standard.string(forKey: key), UUID(uuidString: value) != nil {
+      return value
+    }
+    let value = UUID().uuidString.lowercased()
+    UserDefaults.standard.set(value, forKey: key)
+    return value
+  }()
 
   static var includeMedia: Bool {
     get { UserDefaults.standard.bool(forKey: "webDAVIncludeMedia") }
@@ -179,6 +201,7 @@ struct WebDAVTimelineSnapshot: Codable, Sendable, Equatable {
     let app: String
     let appVersion: String
     let timeZone: String
+    var deviceID: String? = nil
   }
 
   struct Category: Codable, Sendable, Equatable {
@@ -216,7 +239,7 @@ struct WebDAVTimelineSnapshot: Codable, Sendable, Equatable {
 
   let schemaVersion: Int
   let generatedAt: Date
-  let source: Source
+  var source: Source
   let categories: [Category]
   let activities: [Activity]
   let standups: [Standup]
@@ -584,8 +607,17 @@ actor WebDAVTimelineSyncService {
       }
     }
     try Task.checkCancellation()
-    defer { currentBackupDay = nil }
-    let snapshot = try snapshotProvider()
+    defer {
+      currentBackupDay = nil
+      writeConditions.removeAll()
+    }
+    var snapshot = try snapshotProvider()
+    if let id = configuration.deviceDirectoryID {
+      guard id == WebDAVTimelinePreferences.deviceID else {
+        throw WebDAVTimelineSyncError.invalidConfiguration("Use this Mac's own device directory.")
+      }
+      snapshot.source.deviceID = id
+    }
     let screenshots = configuration.includeMedia ? try screenshotsProvider() : []
     let backups = try WebDAVDailyBackup.group(snapshot: snapshot, screenshots: screenshots)
     await reportPhase(String(localized: "Preparing remote folders…"))
@@ -675,13 +707,29 @@ actor WebDAVTimelineSyncService {
     }
   }
 
+  private var writeConditions: [URL: String] = [:]
+
   private func previousMedia(configuration: WebDAVConfiguration) async throws -> WebDAVMediaManifest? {
     guard let url = configuration.remoteFileURL else { throw WebDAVTimelineSyncError.invalidResponse }
     var request = authenticatedRequest(url: url, method: "GET", configuration: configuration)
     request.cachePolicy = .reloadIgnoringLocalCacheData
     let (data, response) = try await send(request)
-    if (response as? HTTPURLResponse)?.statusCode == 404 { return nil }
+    var base = configuration
+    base.remotePath = configuration.normalizedRemotePathComponents.dropLast().joined(separator: "/")
+    let scoped = base.deviceDirectoryID != nil
+    if (response as? HTTPURLResponse)?.statusCode == 404 {
+      if scoped { writeConditions[url] = "*" }
+      return nil
+    }
     try validateResponse(response, data: data, method: "GET", accepted: 200..<300)
+    if scoped {
+      struct Index: Decodable { let schemaVersion: Int; let source: WebDAVTimelineSnapshot.Source }
+      let index = try JSONDecoder().decode(Index.self, from: data)
+      guard index.schemaVersion == 1, index.source.deviceID == WebDAVTimelinePreferences.deviceID,
+        let tag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"),
+        tag.hasPrefix("\"") else { throw WebDAVTimelineSyncError.invalidResponse }
+      writeConditions[url] = tag
+    }
     struct MediaIndex: Decodable { let media: WebDAVMediaManifest? }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
@@ -700,8 +748,52 @@ actor WebDAVTimelineSyncService {
     var request = authenticatedRequest(
       url: remoteURL, method: "PUT", configuration: configuration)
     request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+    if snapshot.source.deviceID != nil {
+      guard let condition = writeConditions.removeValue(forKey: remoteURL) else {
+        throw WebDAVTimelineSyncError.invalidResponse
+      }
+      request.setValue(condition, forHTTPHeaderField: condition == "*" ? "If-None-Match" : "If-Match")
+    }
     let (responseData, response) = try await send(request, body: body)
     try validateResponse(response, data: responseData, method: "PUT", accepted: 200..<300)
+    if snapshot.source.deviceID != nil, configuration.includeMedia {
+      if let tag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"),
+        tag.hasPrefix("\"") {
+        writeConditions[remoteURL] = tag
+      } else {
+        let read = authenticatedRequest(url: remoteURL, method: "GET", configuration: configuration)
+        let (current, metadata) = try await send(read)
+        guard current == body,
+          let tag = (metadata as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"),
+          tag.hasPrefix("\"") else { throw WebDAVTimelineSyncError.invalidResponse }
+        writeConditions[remoteURL] = tag
+      }
+    }
+  }
+
+  func readDevice(_ id: String, day: String, configuration: WebDAVConfiguration) async throws
+    -> WebDAVTimelineSnapshot
+  {
+    try validate(configuration)
+    guard id.isEmpty || UUID(uuidString: id) != nil,
+      day.range(of: #"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, options: .regularExpression) != nil
+    else { throw WebDAVTimelineSyncError.invalidConfiguration("Check device UUID and date.") }
+    var peer = configuration
+    peer.remotePath = configuration.sharedDirectory
+    if !id.isEmpty { peer.remotePath += "/devices/" + id.lowercased() }
+    guard let url = peer.forDay(day).remoteFileURL else { throw WebDAVTimelineSyncError.invalidResponse }
+    let request = authenticatedRequest(url: url, method: "GET", configuration: peer)
+    let (data, response) = try await send(request)
+    try validateResponse(response, data: data, method: "GET", accepted: 200..<300)
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let snapshot = try decoder.decode(WebDAVTimelineSnapshot.self, from: data)
+    guard snapshot.schemaVersion == 1,
+      id.isEmpty || snapshot.source.deviceID == id.lowercased(),
+      snapshot.activities.allSatisfy({ $0.day == day }),
+      snapshot.standups.allSatisfy({ $0.day == day })
+    else { throw WebDAVTimelineSyncError.invalidResponse }
+    return snapshot
   }
 
   func syncIfConfigured() async {
@@ -814,6 +906,22 @@ final class WebDAVSettingsViewModel: ObservableObject {
 
   var canSubmit: Bool {
     !isWorking && !WebDAVSyncStatus.shared.isSyncing && configuration.validationMessage == nil
+  }
+
+  @Published var peerSnapshot: WebDAVTimelineSnapshot?
+
+  func useDeviceDirectory() {
+    remotePath = [configuration.sharedDirectory, "devices", WebDAVTimelinePreferences.deviceID]
+      .filter { !$0.isEmpty }.joined(separator: "/")
+  }
+
+  func readPeer(_ id: String, day: String) {
+    peerSnapshot = nil
+    perform(actionName: String(localized: "Read-only snapshot loaded.")) {
+      self.peerSnapshot = try await WebDAVTimelineSyncService.shared.readDevice(
+        id.trimmingCharacters(in: .whitespacesAndNewlines), day: day, configuration: self.configuration)
+      return nil
+    }
   }
 
   func saveAndTest() {

@@ -6,6 +6,8 @@ struct SettingsDataTabView: View {
   @ObservedObject private var syncStatus = WebDAVSyncStatus.shared
   @State private var activeExportDatePicker: ExportDatePicker?
   @State private var isReprocessDatePickerExpanded = false
+  @State private var peerID = ""
+  @State private var peerDay = Date().getDayInfoFor4AMBoundary().startOfDay
 
   private enum ExportDatePicker {
     case start
@@ -133,6 +135,46 @@ struct SettingsDataTabView: View {
             )
             .accessibilityIdentifier("webdav.cancel")
           }
+        }
+
+        DisclosureGroup("Multiple devices") {
+          VStack(alignment: .leading, spacing: 10) {
+            Text("Each Mac needs its own directory when multiple Macs record. Save and test after switching. Old backups stay in place.")
+            Button("Use this Mac’s device directory") { webDAVViewModel.useDeviceDirectory() }
+              .disabled(webDAVViewModel.isWorking || syncStatus.isSyncing)
+            webDAVField(title: "Read another device", placeholder: "Device UUID, blank for legacy Mac", text: $peerID)
+            HStack {
+              DatePicker("Timeline day", selection: $peerDay, displayedComponents: .date)
+              Button("Load read-only snapshot") {
+                let day = Calendar.current.startOfDay(for: peerDay).addingTimeInterval(12 * 3600)
+                webDAVViewModel.readPeer(peerID, day: day.getDayInfoFor4AMBoundary().dayString)
+              }
+              .disabled(!webDAVViewModel.canSubmit)
+            }
+            if let snapshot = webDAVViewModel.peerSnapshot {
+              Text(snapshot.source.timeZone).foregroundStyle(.secondary)
+              ForEach(snapshot.activities, id: \.id) { activity in
+                VStack(alignment: .leading, spacing: 4) {
+                  Text("\(activity.startTime) – \(activity.endTime) · \(activity.category)")
+                    .foregroundStyle(.secondary)
+                  Text(activity.title).bold()
+                  Text(activity.summary)
+                }
+              }
+              ForEach(snapshot.standups, id: \.day) { note in
+                if let draft = try? JSONDecoder().decode(DailyStandupDraft.self, from: Data(note.payload.utf8)) {
+                  Text(draft.highlightsTitle).bold()
+                  ForEach(draft.highlights) { Text($0.text) }
+                  Text(draft.tasksTitle).bold()
+                  ForEach(draft.tasks) { Text($0.text) }
+                  Text(draft.blockersTitle).bold()
+                  Text(draft.blockersBody)
+                }
+              }
+            }
+          }
+          .textSelection(.enabled)
+          .font(.system(size: 13))
         }
 
         if let phase = syncStatus.phase {

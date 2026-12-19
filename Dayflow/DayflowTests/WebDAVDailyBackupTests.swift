@@ -3,6 +3,34 @@ import XCTest
 @testable import Dayflow
 
 final class WebDAVDailyBackupTests: XCTestCase {
+  func testSharedSnapshotAndDeviceDirectory() throws {
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let data = try Data(contentsOf: root.appendingPathComponent("shared/webdav/day-v1.json"))
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    let snapshot = try decoder.decode(WebDAVTimelineSnapshot.self, from: data)
+    XCTAssertEqual(snapshot.activities.first?.appSites?.primary, "Xcode")
+    XCTAssertNil(snapshot.source.deviceID)
+    let windows = try Data(contentsOf: root.appendingPathComponent("shared/webdav/windows-v1.json"))
+    let peer = try decoder.decode(WebDAVTimelineSnapshot.self, from: windows)
+    XCTAssertEqual(peer.source.deviceID, "f51267a6-2efa-4269-8148-7499c73f62d1")
+    XCTAssertEqual(peer.activities.first?.title, snapshot.activities.first?.title)
+    XCTAssertEqual(peer.standups.first?.payload, snapshot.standups.first?.payload)
+    let note = try XCTUnwrap(snapshot.standups.first)
+    let draft = try JSONDecoder().decode(DailyStandupDraft.self, from: Data(note.payload.utf8))
+    XCTAssertEqual(draft.highlights.first?.text, "Test sync")
+
+    let id = UUID().uuidString.lowercased()
+    var config = WebDAVConfiguration(serverURL: "https://example.org", username: "", password: "",
+      remotePath: "a/b/devices/" + id)
+    XCTAssertEqual(config.sharedDirectory, "a/b")
+    XCTAssertEqual(config.deviceDirectoryID, id)
+    config.remotePath = "a/b/devices/photos"
+    XCTAssertNil(config.deviceDirectoryID)
+    XCTAssertEqual(config.sharedDirectory, config.remotePath)
+  }
+
   func testTimelineAndStandupsUseTheirSavedDay() throws {
     let activity = Self.activity(day: "2026-09-29", start: "2026-09-30T01:00:00+08:00")
     let snapshot = Self.snapshot(activities: [activity], standups: [

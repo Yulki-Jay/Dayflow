@@ -27,3 +27,8 @@ Go 测试通过。覆盖 Swift 契约样本、凌晨边界、禁止不安全的�
 ### 桌面服务阶段
 
 完成 Win32 活动屏幕采集、空闲检测、前台排除、DPAPI 和启动项接口。Windows amd64 编译与 vet 通过，Linux 下用测试替身验证设置重启、跨服务凭据隔离、只读设备检索和聊天历史。
+
+### 跨端联调
+
+- Chromium + Playwright 经标准输入输出调用 Go 服务，使用临时 SQLite 数据库。首次运行发现全局导航函数覆盖 Wails 的 window.go，改名后重新跑通六个页面，核对 1210×780 和 850×580 截图。测试桥仅在 go test 存在。
+- macOS 保留旧路径，增加独立设备目录和按 UUID、日期只读加载。Linux Swift 6.1.2 通过改动文件的语法解析，抽取原有 Foundation 数据结构编译解码两份样本，含 Go 生成的 windows-v1.json。SwiftUI、GRDB、Keychain 与 Xcode XCTest 尚未在 macOS 验证。

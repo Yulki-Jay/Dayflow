@@ -116,3 +116,11 @@ if (snapshot.schemaVersion !== 1) throw new Error("Unsupported Dayflow schema");
 ```
 
 To render a weekly calendar, fetch each day's JSON from its date directory, keep activities grouped by their stored `day` (not midnight calendar dates), place each card using `startAt` and `endAt`, and map `activity.category` to the matching category's `colorHex`. Resolve each media path relative to its own daily JSON URL.
+
+## Multiple devices (Windows extension)
+
+The original layout above remains available for **one** legacy Mac. Windows uses the same daily format under `devices/<lowercase UUID>/` relative to the shared folder, with an additional `source.deviceID`. Windows reads the legacy location and enumerates the per-device directories. Choose the same daily filename everywhere. Do not paste a device subdirectory into the Windows folder field.
+
+For additional Macs, choose **Multiple devices → Use this Mac’s device directory**, then **Save & test** before syncing. Keep the generated path unique. Moving a previously active legacy Mac to its own directory leaves its old snapshots in place and can show duplicates. Do not clone an installation's preferences or database between machines. Use **Load read-only snapshot** with the device UUID from Windows Settings and a date to view its activities and standup on macOS. A blank UUID reads the original directory. This view never imports rows into local recording tables.
+
+Device directories require strong ETags and conditional PUT support. Existing remote media is retained. To resolve conflicts, preserve both copies and inspect the remote file and device identity before changing anything. Changing the shared folder starts a separate archive. A lost device database cannot be reconstructed in full from this archive.
