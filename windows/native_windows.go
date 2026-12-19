@@ -88,6 +88,8 @@ func foreground() (windows.HWND, string, string) {
 	return hwnd, app, windows.UTF16ToString(buf[:nTitle])
 }
 
+var loadedIcons = map[string]bool{}
+
 func capture(c Config) (sample, []byte, error) {
 	var skip sample
 	// Access is denied on the secure desktop. Never reuse a previous frame.
@@ -153,6 +155,10 @@ func capture(c Config) (sample, []byte, error) {
 		if current, _, currentTitle := foreground(); current != hwnd || currentTitle != title {
 			return skip, nil, nil
 		}
+	}
+	if c.ShowIcons && !loadedIcons[app] {
+		p.Icon = windowIcon(hwnd)
+		loadedIcons[app] = len(p.Icon) > 0
 	}
 	return p, b, nil
 }

@@ -102,6 +102,7 @@ require("node:readline")
   await p.click("#accessSave");
   await p.waitForSelector("text=代理权限已更新");
   await p.click("[data-page=Settings]");
+  await p.selectOption("#cTheme", "dark");
   await p.fill("#cInterval", "20");
   await p.click("#saveCfg");
   await p.waitForSelector("text=设置已保存");
@@ -110,6 +111,7 @@ require("node:readline")
   await p.click("[data-page=Timeline]");
   await p.waitForSelector(".entry");
   await shot("narrow");
+  assert.equal(await p.locator("html.dark").count(), 1);
   assert.deepEqual(errors, []);
   await browser.close();
   process.exit(0);

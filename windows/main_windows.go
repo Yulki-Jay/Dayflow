@@ -12,6 +12,7 @@ import (
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -32,6 +33,10 @@ type Desktop struct {
 	quitting atomic.Bool
 }
 
+func (d *Desktop) OpenData() error {
+	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Dayflow")
+	return exec.Command("explorer.exe", dir).Start()
+}
 func (d *Desktop) Quit()                  { d.quitting.Store(true); wr.Quit(d.ctx) }
 func (d *Desktop) show()                  { wr.WindowUnminimise(d.ctx); wr.WindowShow(d.ctx) }
 func (d *Desktop) Copy(text string) error { return wr.ClipboardSetText(d.ctx, text) }

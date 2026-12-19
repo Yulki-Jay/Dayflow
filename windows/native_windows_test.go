@@ -36,6 +36,9 @@ func TestIsolatedCapture(t *testing.T) {
 	c := defaults()
 	p, b, e := capture(c)
 	check(t, e)
+	if len(p.Icon) == 0 {
+		t.Error("missing foreground icon")
+	}
 	if !strings.EqualFold(p.App, "notepad") {
 		t.Fatal("capture did not identify Notepad")
 	}

@@ -688,3 +688,107 @@ dialog::backdrop {
   padding: 2px 5px;
   color: var(--accent);
 }
+.appicon {
+  vertical-align: middle;
+  margin-right: 8px;
+}
+#plan progress {
+  height: 6px;
+  appearance: none;
+}
+#plan progress::-webkit-progress-bar {
+  border-radius: 6px;
+  background: #d9bfa558;
+}
+#plan progress::-webkit-progress-value {
+  border-radius: 6px;
+  background: #459d82;
+}
+.dark {
+  color-scheme: dark;
+  color: #f9eee6;
+  --accent: #ffad76;
+  --mute: #dfc6b6;
+  --line: #ffffff26;
+  --shadow: 0 3px 12px #0001;
+}
+.dark body {
+  background:
+    radial-gradient(ellipse at top right, #643933, transparent 60%),
+    linear-gradient(150deg, #211f24, #462d23);
+}
+.dark #page {
+  background: #1d1919a8;
+  border-color: #ffffff12;
+}
+.dark article,
+.dark aside,
+.dark dialog,
+.dark .intro,
+.dark .reply,
+.dark .settings > .row {
+  background: #332a29;
+  border-color: #ffffff16;
+}
+.dark button:not(.primary, .entry, .tile),
+.dark input,
+.dark textarea,
+.dark select {
+  background: #423837;
+  color: #fdf6ed;
+  border-color: var(--line);
+}
+.dark nav button:not(.primary) {
+  background: transparent;
+}
+.dark nav img:not(.brand) {
+  filter: brightness(0) invert(88%);
+}
+.dark button.active:not(.primary),
+.dark nav button.active i,
+.dark .message {
+  background: #764831;
+  color: white;
+}
+.dark button:not(.entry):hover {
+  background: #875238;
+}
+.dark .entry > div,
+.dark .tile {
+  background: linear-gradient(
+    120deg,
+    color-mix(in srgb, var(--paint) 22%, #251f1e),
+    color-mix(in srgb, var(--paint) 36%, #302725)
+  );
+}
+.dark .entry.selected > div,
+.dark .entry:hover > div {
+  box-shadow: inset 0 0 0 1px var(--paint);
+}
+.dark .entry:after {
+  box-shadow: 0 0 0 3px #332a29;
+}
+.dark .Weekly svg text,
+.dark .Weekly svg tspan {
+  fill: #edd9c9;
+}
+.dark .Weekly svg circle {
+  fill: #282222;
+}
+.dark .settings p {
+  color: var(--mute);
+}
+.dark .heat i {
+  opacity: 0.68;
+}
+@media (max-width: 980px) {
+  #plan progress {
+    display: none;
+  }
+  #plan {
+    gap: 5px;
+  }
+  #plan small {
+    font-size: 11px;
+  }
+}

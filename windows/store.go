@@ -27,6 +27,7 @@ func openStore(path string) (*store, error) {
  PRAGMA journal_mode=WAL;
  PRAGMA busy_timeout=5000;
  PRAGMA secure_delete=ON;
+ CREATE TABLE IF NOT EXISTS icons(name TEXT PRIMARY KEY,data BLOB);
  CREATE TABLE IF NOT EXISTS goals(day TEXT PRIMARY KEY,skip INTEGER,body BLOB);
  CREATE TABLE IF NOT EXISTS ratings(day TEXT,start INTEGER,end INTEGER,rating TEXT,PRIMARY KEY(day,start));
  CREATE TABLE IF NOT EXISTS flow(id TEXT PRIMARY KEY,started INTEGER,ended INTEGER,body BLOB);
@@ -82,6 +83,7 @@ func openStore(path string) (*store, error) {
 }
 
 type sample struct {
+	Icon            []byte
 	ID, At          int64
 	Day, App, Title string
 	Span, Idle      int
@@ -103,6 +105,11 @@ func (s *store) add(p sample, jpeg []byte) error {
 	id, e := r.LastInsertId()
 	if e != nil {
 		return e
+	}
+	if len(p.Icon) > 0 {
+		if _, e = tx.Exec("INSERT OR REPLACE INTO icons VALUES(?,?)", p.App, p.Icon); e != nil {
+			return e
+		}
 	}
 	if len(jpeg) > 0 {
 		if _, e = tx.Exec("INSERT INTO pictures VALUES(?,?,?)", id, len(jpeg), jpeg); e != nil {

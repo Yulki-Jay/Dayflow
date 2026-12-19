@@ -38,6 +38,7 @@ type App struct {
 	cancelSync, cancelAnalysis context.CancelFunc
 }
 type Status struct {
+	Reprocess                                                 string
 	DailyError                                                string
 	Video                                                     string
 	ToolRev                                                   int64

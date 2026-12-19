@@ -8,6 +8,11 @@ function settings() {
   const categories = cfg.Categories.map((v) => ({ ...v }));
   $("#page").innerHTML = `<div class="report settings">
  <div class="row wrap"><b>Dayflow for Windows</b><div class="spacer"></div><button id="exit">退出应用</button><button class="primary" id="saveCfg">保存设置</button></div>
+ <article><h2>应用偏好</h2>
+ <div class="row"><label>外观<select id="cTheme"><option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><button id="tour">使用指南</button><button id="openFolder">打开数据目录</button></div>
+ ${toggle("ShowIcons", "在时间线显示本机应用图标")}
+ ${toggle("GoalPrompts", "有三天活动后提示设置每日目标")}
+ </article>
  <article><h2>记录与隐私</h2>
  ${toggle("Startup", "登录 Windows 时启动并最小化到托盘")}
  <div class="row wrap">${field("Interval", "采样间隔（1–60 秒）", "number")}${field("Retention", "截图保留天数", "number")}${field("LimitMB", "截图容量上限（MB）", "number")}</div>
@@ -63,7 +68,9 @@ function settings() {
  <p>手动同步也会发布本机全部留存日期。关闭媒体或本机清理不会删除远端媒体。请勿与他人共享目录。</p>
  <div class="row wrap"><button id="sync">保存并立即同步</button><button id="cancelSync">取消同步</button><button id="clearPeers">清除同步缓存</button></div>
  </article>
+ <article><h2>重新分析</h2><p>按卡片依次处理，取消会保留已经完成的更新。模型失败或原始采样已过期的卡片保持原样。</p><div class="row wrap"><input id="rerunDate" type="date" value="${day}"><button id="rerun">重新分析当天</button><button id="stopAnalysis">取消分析</button></div></article>
  <article><h2>导出 Markdown</h2><div class="row wrap"><input type="date" id="from" value="${day}">至<input type="date" id="to" value="${day}"><button id="export">导出时间线</button></div></article></div>`;
+  maintenance();
   $("#cHeight").value = cfg.Height;
   const provider = $("#cProvider");
   provider.value = cfg.Provider || "compatible";

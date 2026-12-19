@@ -111,6 +111,7 @@ async function refresh() {
     prev.Today !== st.Today
   )
     cfg = await api.Settings();
+  applyAppearance();
   if (!cfg.Onboarded) return;
   const rec = $("#record");
   if (rec) {
@@ -137,7 +138,7 @@ async function refresh() {
         : st.LastCapture
           ? "最近采样 " + st.LastCapture
           : "等待符合条件的前台窗口"),
-    st.Analyzing ? "正在分析" : st.Pending + " 次采样待分析",
+    st.Analyzing ? st.Reprocess || "正在分析" : st.Pending + " 次采样待分析",
     remaining > 0 ? "专注中 · " + st.Focus : "",
     st.Syncing ? "同步中" : st.DAV,
   ]
@@ -174,6 +175,7 @@ async function navigate(p, d = day) {
 }
 async function render() {
   const token = ++sequence;
+  applyAppearance();
   clearInterval(playing);
   playing = null;
   if (!cfg.Onboarded) {
@@ -261,7 +263,10 @@ async function render() {
   else if (page === "Weekly") weeklyPage(range);
   else if (weekView) weekGrid(range);
   else {
-    progress = await api.Progress(day);
+    [progress, icons] = await Promise.all([
+      api.Progress(day),
+      cfg.ShowIcons ? api.Icons() : {},
+    ]);
     if (token !== sequence) return;
     timeline();
     goalBar();
@@ -283,6 +288,7 @@ function welcome() {
     cfg = await api.Settings();
     await refresh();
     await render();
+    if (enabled) guide();
   }
   $("#begin").onclick = () => start(true);
   $("#later").onclick = () => start(false);
@@ -352,7 +358,7 @@ function entries() {
     visible
       .map(
         (v, i) =>
-          `<button class="entry" data-entry="${i}" style="--paint:${v.paint};--height:${Math.min(132, 56 + v.seconds / 50)}px"><time>${esc(v.startTime)}</time><div><b>${esc(v.title)}</b><small>${esc([v.category, v.appSites?.primary, duration(v.seconds), v.owner !== "local" ? ownerName(v.owner) : ""].filter(Boolean).join(" · "))}</small></div></button>`,
+          `<button class="entry" data-entry="${i}" style="--paint:${v.paint};--height:${Math.min(132, 56 + v.seconds / 50)}px"><time>${esc(v.startTime)}</time><div><b>${iconFor(v)}${esc(v.title)}</b><small>${esc([v.category, v.appSites?.primary, duration(v.seconds), v.owner !== "local" ? ownerName(v.owner) : ""].filter(Boolean).join(" · "))}</small></div></button>`,
       )
       .join("") ||
     `<div class="empty"><h2>${cards.length ? "没有匹配的活动" : "这一天还没有活动"}</h2><p>${cards.length ? "试试其他分类或关键词。" : day === st.Today ? "切换到其他应用开始工作。采样后可立即分析，或等待自动整理。" : "可切换日期或在设置中同步其他设备的记录。"}</p></div>`;

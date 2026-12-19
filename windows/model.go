@@ -125,6 +125,8 @@ func parseSnapshot(b []byte, day string) (s Snapshot, err error) {
 }
 
 type Config struct {
+	Theme                                                                    string
+	ShowIcons, GoalPrompts                                                   bool
 	AutoDaily                                                                bool
 	HEVC                                                                     bool
 	Shield, PrivateWindows                                                   bool
@@ -141,7 +143,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	c := Config{Height: 1080, PrivateWindows: true, Provider: "compatible", Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,authy,dashlane,enpass,lastpass,nordpass,protonpass,trezor,yubico,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
+	c := Config{Theme: "auto", ShowIcons: true, GoalPrompts: true, Height: 1080, PrivateWindows: true, Provider: "compatible", Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,authy,dashlane,enpass,lastpass,nordpass,protonpass,trezor,yubico,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
 	for i, name := range []string{"Work", "Personal", "Distraction", "Idle"} {
 		c.Categories = append(c.Categories, Category{ID: uuid.NewString(), Name: name, Color: []string{"#709CFF", "#52C3BD", "#FF856E", "#A0AEC0"}[i], Order: i, Idle: i == 3, System: i == 3})
 	}

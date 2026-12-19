@@ -352,6 +352,9 @@ func (s *store) retryCard(ctx context.Context, m model, id int64, automatic bool
 	if e != nil {
 		return e
 	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	r, e := s.Exec("UPDATE cards SET body=? WHERE id=? AND body=?", b, id, before)
 	if e != nil {
 		return e

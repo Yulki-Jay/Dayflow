@@ -43,7 +43,7 @@ function goalBar() {
     if (!local.length) return toast("今天没有本机活动");
     rateCard(local.find((v) => coverage(v) < 1) || local[0], true);
   };
-  if (p.Prompt && !$("dialog").open) showGoals();
+  if (cfg.GoalPrompts && p.Prompt && !$("dialog").open) showGoals();
 }
 const bounds = (v) => [
   Date.parse(v.startAt) / 1000,
