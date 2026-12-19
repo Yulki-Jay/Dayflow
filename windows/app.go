@@ -24,14 +24,14 @@ type platform struct {
 	alert   func(string)
 }
 type App struct {
-	ctx                      context.Context
-	s                        *store
-	os                       platform
-	mu                       sync.RWMutex
-	cfg                      settings
-	status                   Status
-	analyzing, syncing, chat sync.Mutex
-	cancelSync               context.CancelFunc
+	ctx                        context.Context
+	s                          *store
+	os                         platform
+	mu                         sync.RWMutex
+	cfg                        settings
+	status                     Status
+	analyzing, syncing, chat   sync.Mutex
+	cancelSync, cancelAnalysis context.CancelFunc
 }
 type Status struct {
 	Recording, Syncing, Analyzing, HasKey, HasPassword        bool
@@ -119,6 +119,9 @@ func (a *App) Save(c Config, key, password string, clearKey, clearPassword bool)
 	if e := a.persist(settings{c, secrets{key, password}}); e != nil {
 		return e
 	}
+	if a.cancelAnalysis != nil {
+		a.cancelAnalysis()
+	}
 	if a.cancelSync != nil {
 		a.cancelSync()
 	}
@@ -140,12 +143,16 @@ func (a *App) Analyze(id int64) (err error) {
 	}
 	defer a.analyzing.Unlock()
 	a.mu.Lock()
+	ctx, cancel := context.WithCancel(a.ctx)
+	defer cancel()
+	a.cancelAnalysis = cancel
 	a.status.Analyzing = true
 	c := a.cfg
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		a.cancelAnalysis = nil
 		a.status.Analyzing = false
 		if err != nil {
 			a.status.Analysis = err.Error()
@@ -155,9 +162,21 @@ func (a *App) Analyze(id int64) (err error) {
 	}()
 	m := model{c.Config, c.Key}
 	if id > 0 {
-		return a.s.retry(a.ctx, m, id)
+		return a.s.retry(ctx, m, id)
 	}
-	return a.s.analyze(a.ctx, m, id == 0)
+	if e := a.s.analyze(ctx, m, id == 0); e != nil {
+		return e
+	}
+	if id < 0 {
+		tried, e := a.s.catchUp(ctx, m, time.Now())
+		if tried && e == nil {
+			a.mu.Lock()
+			a.status.Analysis = ""
+			a.mu.Unlock()
+		}
+		return e
+	}
+	return nil
 }
 func (a *App) Sync() (err error) {
 	if !a.syncing.TryLock() {

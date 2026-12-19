@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -78,7 +79,10 @@ func (m model) complete(ctx context.Context, system, prompt string, images [][]b
 }
 
 func (s *store) batch(now time.Time, force bool) ([]sample, error) {
-	rows, e := s.Query("SELECT id,day,at,span,app,title,idle FROM samples WHERE card=0 ORDER BY id LIMIT 901")
+	return s.batchBefore(now, force, 1<<63-1)
+}
+func (s *store) batchBefore(now time.Time, force bool, limit int64) ([]sample, error) {
+	rows, e := s.Query("SELECT id,day,at,span,app,title,idle FROM samples WHERE card=0 AND id<=? ORDER BY id LIMIT 901", limit)
 	if e != nil {
 		return nil, e
 	}
@@ -228,9 +232,19 @@ func (s *store) enrich(ctx context.Context, m model, g []sample, a Activity) (Ac
 	return a, nil
 }
 
+func (m model) scope() string {
+	return digest([]byte(fmt.Sprintf("%s\x00%s\x00%t", m.cfg.Endpoint, m.cfg.Model, m.cfg.Vision)))
+}
+
+// Bound work to the pending samples visible when analysis was requested.
+// Otherwise a slow provider could continuously drain newly recorded frames.
 func (s *store) analyze(ctx context.Context, m model, force bool) error {
+	var limit int64
+	if e := s.QueryRow("SELECT coalesce(max(id),0) FROM samples WHERE card=0").Scan(&limit); e != nil {
+		return e
+	}
 	for {
-		group, e := s.batch(time.Now(), force)
+		group, e := s.batchBefore(time.Now(), force, limit)
 		if e != nil || len(group) == 0 {
 			return e
 		}
@@ -239,7 +253,11 @@ func (s *store) analyze(ctx context.Context, m model, force bool) error {
 			return ctx.Err()
 		}
 		// A failed provider must never block offline recording or discard a batch.
-		if saveErr := s.commitBatch(group, a); saveErr != nil {
+		retry := ""
+		if e != nil {
+			retry = m.scope()
+		}
+		if saveErr := s.saveBatch(group, a, retry); saveErr != nil {
 			return saveErr
 		}
 		if e != nil {
@@ -248,9 +266,23 @@ func (s *store) analyze(ctx context.Context, m model, force bool) error {
 	}
 }
 
+func (s *store) retryPending(ctx context.Context, m model, id int64) error {
+	return s.retryCard(ctx, m, id, true)
+}
 func (s *store) retry(ctx context.Context, m model, id int64) error {
+	return s.retryCard(ctx, m, id, false)
+}
+func (s *store) retryCard(ctx context.Context, m model, id int64, automatic bool) error {
 	if id <= 0 || !m.cfg.AI {
 		return errors.New("请启用模型后选择本机卡片")
+	}
+	var before []byte
+	query := "SELECT body FROM cards WHERE id=?"
+	if automatic {
+		query += " AND id IN (SELECT card FROM retries)"
+	}
+	if e := s.QueryRow(query, id).Scan(&before); e != nil {
+		return e
 	}
 	rows, e := s.Query("SELECT id,day,at,span,app,title,idle FROM samples WHERE card=? ORDER BY id", id)
 	if e != nil {
@@ -280,6 +312,41 @@ func (s *store) retry(ctx context.Context, m model, id int64) error {
 	if e != nil {
 		return e
 	}
-	_, e = s.Exec("UPDATE cards SET body=? WHERE id=?", b, id)
-	return e
+	r, e := s.Exec("UPDATE cards SET body=? WHERE id=? AND body=?", b, id, before)
+	if e != nil {
+		return e
+	}
+	if n, _ := r.RowsAffected(); n != 1 {
+		return errors.New("卡片已编辑或删除，未覆盖")
+	}
+	return nil
+}
+
+// Automatic retries are limited to one recent card per scheduler tick. A
+// credential refresh is safe, a change of provider or image policy is not.
+func (s *store) catchUp(ctx context.Context, m model, now time.Time) (bool, error) {
+	if !m.cfg.AI {
+		return false, nil
+	}
+	var id int64
+	var attempts int
+	e := s.QueryRow(`SELECT card,attempts FROM retries
+ WHERE provider=? AND due<=? AND attempts<3
+ AND EXISTS (SELECT 1 FROM samples WHERE samples.card=retries.card AND at>=?)
+ ORDER BY due LIMIT 1`, m.scope(), now.Unix(), now.Add(-24*time.Hour).Unix()).Scan(&id, &attempts)
+	if errors.Is(e, sql.ErrNoRows) {
+		return false, nil
+	}
+	if e != nil {
+		return false, e
+	}
+	// Editing a card deletes its retry record in the same transaction.
+	r, e := s.Exec("UPDATE retries SET attempts=attempts+1,due=? WHERE card=?", now.Add(time.Minute*(5<<attempts)).Unix(), id)
+	if e != nil {
+		return false, e
+	}
+	if n, _ := r.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	return true, s.retryPending(ctx, m, id)
 }

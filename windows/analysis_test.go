@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -63,5 +64,71 @@ func TestBatchAndIdle(t *testing.T) {
 	}
 	if idle(g) {
 		t.Fatal("false idle")
+	}
+}
+
+func TestRetryScopeAndEdits(t *testing.T) {
+	s := testStore(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"choices":[{"message":{"content":"{\"title\":\"Recovered\",\"summary\":\"Back online\"}"}}]}`)
+	}))
+	defer srv.Close()
+	c := defaults()
+	c.AI = true
+	c.Endpoint = srv.URL
+	m := model{cfg: c}
+	now := time.Now()
+	d := dayOf(now)
+	for i := int64(1); i <= 2; i++ {
+		p := sample{ID: i, Day: d, At: now.Unix(), Span: 10, App: "editor"}
+		check(t, s.add(p, []byte("test")))
+		check(t, s.saveBatch([]sample{p}, describe(c, []sample{p}), m.scope()))
+	}
+	check(t, s.edit(1, "manual", "Work", "pinned"))
+	later := now.Add(4 * time.Minute)
+	changed := m
+	changed.cfg.Vision = true
+	for _, tc := range []struct {
+		provider model
+		at       time.Time
+		expected bool
+	}{
+		{m, now, false}, {changed, later, false}, {m, later, true}, {m, later, false},
+	} {
+		tried, e := s.catchUp(t.Context(), tc.provider, tc.at)
+		check(t, e)
+		if tried != tc.expected {
+			t.Fatal(tc)
+		}
+	}
+	snap, e := s.local(c, d)
+	check(t, e)
+	if snap.Activities[0].Title != "manual" || snap.Activities[1].Title != "Recovered" {
+		t.Fatal(snap)
+	}
+}
+
+func TestRecordingWhileAnalyzing(t *testing.T) {
+	s := testStore(t)
+	now := time.Now()
+	p := sample{Day: dayOf(now), At: now.Unix(), Span: 10, App: "Editor"}
+	check(t, s.add(p, nil))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if e := s.add(p, nil); e != nil {
+			t.Error(e)
+		}
+		io.WriteString(w, `{"choices":[{"message":{"content":"{\"title\":\"First\",\"summary\":\"OK\"}"}}]}`)
+	}))
+	defer srv.Close()
+	c := defaults()
+	c.AI = true
+	c.Endpoint = srv.URL
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	check(t, s.analyze(ctx, model{cfg: c}, true))
+	group, e := s.batch(now, true)
+	check(t, e)
+	if len(group) != 1 || group[0].ID != 2 {
+		t.Fatal(group)
 	}
 }

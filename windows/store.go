@@ -31,8 +31,14 @@ func openStore(path string) (*store, error) {
  CREATE INDEX IF NOT EXISTS pending ON samples(card,id);
  CREATE INDEX IF NOT EXISTS daily ON samples(day,id);
  CREATE TABLE IF NOT EXISTS pictures(id INTEGER PRIMARY KEY,size INTEGER,data BLOB);
+ CREATE INDEX IF NOT EXISTS pictureSizes ON pictures(size);
  CREATE TABLE IF NOT EXISTS cards(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT,body BLOB);
  CREATE INDEX IF NOT EXISTS byDay ON cards(day,id);
+ CREATE TABLE IF NOT EXISTS retries(card INTEGER PRIMARY KEY,provider TEXT,due INTEGER,attempts INTEGER);
+ CREATE TRIGGER IF NOT EXISTS cancelUpdated AFTER UPDATE ON cards
+ BEGIN DELETE FROM retries WHERE card=NEW.id; END;
+ CREATE TRIGGER IF NOT EXISTS cancelRemoved AFTER DELETE ON cards
+ BEGIN DELETE FROM retries WHERE card=OLD.id; END;
  CREATE TABLE IF NOT EXISTS notes(day TEXT PRIMARY KEY,body BLOB);
  CREATE TABLE IF NOT EXISTS peers(scope TEXT,owner TEXT,day TEXT,etag TEXT,body BLOB,PRIMARY KEY(scope,owner,day));
  CREATE TABLE IF NOT EXISTS published(scope TEXT,day TEXT,digest TEXT,PRIMARY KEY(scope,day));
@@ -165,6 +171,10 @@ func (s *store) note(day, payload string) error {
 	return tx.Commit()
 }
 func (s *store) commitBatch(group []sample, a Activity) error {
+	return s.saveBatch(group, a, "")
+}
+
+func (s *store) saveBatch(group []sample, a Activity, retryProvider string) error {
 	tx, e := s.Begin()
 	if e != nil {
 		return e
@@ -190,6 +200,11 @@ func (s *store) commitBatch(group []sample, a Activity) error {
 	}
 	if n, _ := r.RowsAffected(); n != int64(len(group)) {
 		return errors.New("采样已变更，请重试")
+	}
+	if retryProvider != "" {
+		if _, e = tx.Exec("INSERT INTO retries VALUES(?,?,?,0)", a.ID, retryProvider, time.Now().Add(2*time.Minute).Unix()); e != nil {
+			return e
+		}
 	}
 	return tx.Commit()
 }
