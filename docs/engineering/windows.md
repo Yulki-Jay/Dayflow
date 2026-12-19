@@ -32,3 +32,8 @@ Go 测试通过。覆盖 Swift 契约样本、凌晨边界、禁止不安全的�
 
 - Chromium + Playwright 经标准输入输出调用 Go 服务，使用临时 SQLite 数据库。首次运行发现全局导航函数覆盖 Wails 的 window.go，改名后重新跑通六个页面，核对 1210×780 和 850×580 截图。测试桥仅在 go test 存在。
 - macOS 保留旧路径，增加独立设备目录和按 UUID、日期只读加载。Linux Swift 6.1.2 通过改动文件的语法解析，抽取原有 Foundation 数据结构编译解码两份样本，含 Go 生成的 windows-v1.json。SwiftUI、GRDB、Keychain 与 Xcode XCTest 尚未在 macOS 验证。
+
+### 安装与 Win32 验证
+
+- 首轮 Ubuntu NSIS 3.08 生成的安装程序在 Wine 发生页错误，检查发现 PE 重定位表异常。切换至 NSIS 3.11 后重新构建，安装、逐字节对比安装后的 Dayflow.exe、卸载及校验和全部通过，构建脚本限制最低版本。
+- 在独立 Wine 12.0-rc2 + Xvfb 桌面以 Windows 测试二进制运行 13 项测试，含 Notepad 前台捕获、JPEG 解码、应用排除和 DPAPI 往返。Playwright 在 Linux 独立执行。Wine 不代表真实 Windows，原生 CI 另含安装、窗口标题和卸载检查。

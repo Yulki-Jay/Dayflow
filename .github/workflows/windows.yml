@@ -1,0 +1,51 @@
+name: Windows desktop
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "windows/**"
+      - "shared/webdav/**"
+      - ".github/workflows/windows.yml"
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: windows/go.mod
+          cache-dependency-path: windows/go.sum
+      - name: Build installer and run native tests
+        working-directory: windows
+        shell: pwsh
+        run: |
+          choco upgrade nsis -y --no-progress
+          python package.py
+      - name: Check install, first window and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem release/*-setup.exe).FullName
+          $dir = "$env:LOCALAPPDATA\Programs\Dayflow"
+          $result = Start-Process $setup -ArgumentList '/S' -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installation failed" }
+          $app = Start-Process "$dir\Dayflow.exe" -PassThru
+          try {
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "Early exit" }
+              if ($app.MainWindowTitle -eq 'Dayflow') { break }
+            }
+            if ($app.MainWindowTitle -ne 'Dayflow') { throw "Missing window" }
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id; $app.WaitForExit() }
+          }
+          Start-Process "$dir\Uninstall.exe" -ArgumentList '/S' -Wait
+          if (Test-Path "$dir\Dayflow.exe") { throw "Uninstall failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dayflow-Windows-x64
+          path: release/*-setup.exe*
