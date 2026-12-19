@@ -41,6 +41,11 @@ type Distraction struct {
 	Title   string `json:"title"`
 	Summary string `json:"summary"`
 }
+type TimelineMetadata struct {
+	Distractions      []Distraction `json:"distractions,omitempty"`
+	AppSites          Sites         `json:"appSites,omitempty"`
+	IsBackupGenerated bool          `json:"isBackupGenerated,omitempty"`
+}
 type Activity struct {
 	ID           int64         `json:"id"`
 	Start        string        `json:"startAt"`

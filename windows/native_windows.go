@@ -163,9 +163,13 @@ func capture(c Config) (sample, []byte, error) {
 	return p, b, nil
 }
 func alert(msg string) {
-	text, _ := windows.UTF16PtrFromString(msg)
-	title, _ := windows.UTF16PtrFromString("Dayflow")
-	win.MessageBox(0, text, title, win.MB_OK|win.MB_ICONINFORMATION|win.MB_SETFOREGROUND)
+	go notify("Dayflow", msg)
+	return
+	/*
+		text, _ := windows.UTF16PtrFromString(msg)
+		title, _ := windows.UTF16PtrFromString("Dayflow")
+		win.MessageBox(0, text, title, win.MB_OK|win.MB_ICONINFORMATION|win.MB_SETFOREGROUND)
+	*/
 }
 
 func init() {

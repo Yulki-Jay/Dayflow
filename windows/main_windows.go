@@ -134,6 +134,7 @@ func (d *Desktop) tray() {
 	}, func() {})
 }
 func launch() error {
+	configureNotifications()
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Dayflow")
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return e

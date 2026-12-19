@@ -86,10 +86,10 @@ func TestPrivacy(t *testing.T) {
 
 func TestWindowsContract(t *testing.T) {
 	s := testStore(t)
+	c := defaults()
 	const day = "2026-09-17"
 	mac, e := parseSnapshot(fixture(t), day)
 	check(t, e)
-	c := defaults()
 	c.Categories = mac.Categories
 	const id = "f51267a6-2efa-4269-8148-7499c73f62d1"
 	s.device = id
@@ -107,5 +107,20 @@ func TestWindowsContract(t *testing.T) {
 	check(t, e)
 	if string(b)+"\n" != string(expected) {
 		t.Fatal("update the shared fixture only after checking Swift interoperability")
+	}
+}
+
+func TestOfficialSchemaMirror(t *testing.T) {
+	s := testStore(t)
+	d := "2026-09-17"
+	p := sample{ID: 1, Day: d, At: 1000, Span: 10, App: "Code"}
+	check(t, s.add(p, []byte("jpeg")))
+	check(t, s.commitBatch([]sample{p}, Activity{Day: d, Start: iso(time.Unix(1000, 0)), End: iso(time.Unix(1010, 0)), From: "12:16 AM", To: "12:16 AM", Category: "Work", Title: "Build", Summary: "Summary"}))
+	var cards, screens, batches int
+	check(t, s.QueryRow("SELECT COUNT(*) FROM timeline_cards").Scan(&cards))
+	check(t, s.QueryRow("SELECT COUNT(*) FROM screenshots").Scan(&screens))
+	check(t, s.QueryRow("SELECT COUNT(*) FROM analysis_batches").Scan(&batches))
+	if cards != 1 || screens != 1 || batches != 1 {
+		t.Fatal(cards, screens, batches)
 	}
 }

@@ -3,17 +3,25 @@ package main
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/google/uuid"
 	_ "modernc.org/sqlite"
+	"os"
+	"path/filepath"
 	"time"
 )
 
 type store struct {
 	*sql.DB
-	device string
+	device   string
+	mediaDir string
 }
+
+//go:embed schema.sql
+var officialStorageSchema string
 
 func openStore(path string) (*store, error) {
 	db, e := sql.Open("sqlite", path)
@@ -21,7 +29,11 @@ func openStore(path string) (*store, error) {
 		return nil, e
 	}
 	db.SetMaxOpenConns(1)
-	s := &store{DB: db}
+	s := &store{DB: db, mediaDir: filepath.Join(filepath.Dir(path), "recordings")}
+	if e = os.MkdirAll(s.mediaDir, 0700); e != nil {
+		db.Close()
+		return nil, e
+	}
 	_, e = db.Exec(`
  PRAGMA auto_vacuum=INCREMENTAL;
  PRAGMA journal_mode=WAL;
@@ -70,6 +82,9 @@ func openStore(path string) (*store, error) {
  COMMIT;
  `)
 	if e == nil {
+		_, e = db.Exec(officialStorageSchema)
+	}
+	if e == nil {
 		_, e = db.Exec("INSERT OR IGNORE INTO prefs VALUES('device',?)", uuid.NewString())
 	}
 	if e == nil {
@@ -79,7 +94,71 @@ func openStore(path string) (*store, error) {
 		db.Close()
 		return nil, e
 	}
+	if e = s.importOfficialIfNeeded(); e != nil {
+		db.Close()
+		return nil, e
+	}
 	return s, nil
+}
+
+// Import records written by the official macOS schema when a user opens a
+// copied database or restores a backup. Existing Windows rows always win.
+func (s *store) importOfficialIfNeeded() error {
+	var n int
+	if e := s.QueryRow("SELECT COUNT(*) FROM cards").Scan(&n); e != nil {
+		return e
+	}
+	if n > 0 {
+		return nil
+	}
+	rows, e := s.Query("SELECT id,start,end,start_ts,end_ts,day,title,summary,category,subcategory,detailed_summary,metadata,is_deleted FROM timeline_cards WHERE coalesce(is_deleted,0)=0 ORDER BY id")
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var start, end, day, title, summary, category, sub, detail, meta string
+		var st, et sql.NullInt64
+		var deleted int
+		if e = rows.Scan(&id, &start, &end, &st, &et, &day, &title, &summary, &category, &sub, &detail, &meta, &deleted); e != nil {
+			return e
+		}
+		if deleted != 0 {
+			continue
+		}
+		a := Activity{ID: id, Start: iso(time.Unix(st.Int64, 0)), End: iso(time.Unix(et.Int64, 0)), Day: day, From: start, To: end, Category: category, Sub: sub, Title: title, Summary: summary, Detail: detail}
+		var md TimelineMetadata
+		if json.Unmarshal([]byte(meta), &md) == nil {
+			a.Sites = md.AppSites
+			a.Distractions = md.Distractions
+		}
+		b, _ := json.Marshal(a)
+		if _, e = s.Exec("INSERT OR REPLACE INTO cards(id,day,body) VALUES(?,?,?)", id, day, b); e != nil {
+			return e
+		}
+		if _, e = s.Exec("INSERT OR IGNORE INTO days VALUES(?)", day); e != nil {
+			return e
+		}
+	}
+	rows, e = s.Query("SELECT standup_day,payload_json,created_at,updated_at FROM daily_standup_entries")
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var day, payload, created, updated string
+		if e = rows.Scan(&day, &payload, &created, &updated); e != nil {
+			return e
+		}
+		if _, e = s.Exec("INSERT OR IGNORE INTO notes VALUES(?,?,?)", day, payload, created); e != nil {
+			return e
+		}
+		if _, e = s.Exec("INSERT OR IGNORE INTO days VALUES(?)", day); e != nil {
+			return e
+		}
+	}
+	return rows.Err()
 }
 
 type sample struct {
@@ -105,6 +184,21 @@ func (s *store) add(p sample, jpeg []byte) error {
 	id, e := r.LastInsertId()
 	if e != nil {
 		return e
+	}
+	var mediaPath string
+	if len(jpeg) > 0 {
+		mediaPath = filepath.Join(s.mediaDir, fmt.Sprintf("%d.jpg", id))
+		if e = os.WriteFile(mediaPath, jpeg, 0600); e != nil {
+			return e
+		}
+		defer func() {
+			if e != nil {
+				_ = os.Remove(mediaPath)
+			}
+		}()
+		if _, e = tx.Exec("INSERT OR REPLACE INTO screenshots(id,captured_at,file_path,file_size,idle_seconds_at_capture,is_deleted) VALUES(?,?,?,?,?,0)", id, p.At, mediaPath, len(jpeg), p.Idle); e != nil {
+			return e
+		}
 	}
 	if len(p.Icon) > 0 {
 		if _, e = tx.Exec("INSERT OR REPLACE INTO icons VALUES(?,?)", p.App, p.Icon); e != nil {
@@ -199,6 +293,9 @@ func (s *store) note(day, payload string) error {
 	if _, e = tx.Exec("INSERT OR REPLACE INTO notes VALUES(?,?)", day, b); e != nil {
 		return e
 	}
+	if _, e = tx.Exec("INSERT OR REPLACE INTO daily_standup_entries(standup_day,payload_json,created_at,updated_at) VALUES(?,?,?,?)", day, n.Payload, n.Created, n.Updated); e != nil {
+		return e
+	}
 	return tx.Commit()
 }
 func (s *store) commitBatch(group []sample, a Activity) error {
@@ -214,6 +311,18 @@ func (s *store) saveParts(parts []activityPart, retryProvider string) error {
 		return e
 	}
 	defer tx.Rollback()
+	if len(parts) == 0 {
+		return errors.New("没有可保存的卡片")
+	}
+	batchStart, batchEnd := parts[0].samples[0].At, parts[len(parts)-1].samples[len(parts[len(parts)-1].samples)-1].At+int64(parts[len(parts)-1].samples[len(parts[len(parts)-1].samples)-1].Span)
+	br, e := tx.Exec("INSERT INTO analysis_batches(batch_start_ts,batch_end_ts,status) VALUES(?,?,'completed')", batchStart, batchEnd)
+	if e != nil {
+		return e
+	}
+	batchID, e := br.LastInsertId()
+	if e != nil {
+		return e
+	}
 	for _, part := range parts {
 		group, a := part.samples, part.card
 		r, e := tx.Exec("INSERT INTO cards(day) VALUES(?)", a.Day)
@@ -229,6 +338,15 @@ func (s *store) saveParts(parts []activityPart, retryProvider string) error {
 		}
 		if _, e = tx.Exec("UPDATE cards SET body=? WHERE id=?", b, a.ID); e != nil {
 			return e
+		}
+		meta, _ := json.Marshal(TimelineMetadata{Distractions: a.Distractions, AppSites: a.Sites})
+		if _, e = tx.Exec("INSERT OR REPLACE INTO timeline_cards(id,batch_id,start,end,start_ts,end_ts,day,title,summary,category,subcategory,detailed_summary,metadata,is_deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)", a.ID, batchID, a.From, a.To, timeToUnix(a.Start), timeToUnix(a.End), a.Day, a.Title, a.Summary, a.Category, a.Sub, a.Detail, string(meta)); e != nil {
+			return e
+		}
+		for _, sample := range group {
+			if _, e = tx.Exec("INSERT OR IGNORE INTO batch_screenshots(batch_id,screenshot_id) VALUES(?,?)", batchID, sample.ID); e != nil {
+				return e
+			}
 		}
 		r, e = tx.Exec("UPDATE samples SET card=? WHERE card=0 AND id BETWEEN ? AND ?", a.ID, group[0].ID, group[len(group)-1].ID)
 		if e != nil {
@@ -307,4 +425,12 @@ func (s *store) list(q string, args ...any) ([]string, error) {
 		result = append(result, v)
 	}
 	return result, rows.Err()
+}
+
+func timeToUnix(v string) int64 {
+	t, e := time.Parse(time.RFC3339, v)
+	if e != nil {
+		return 0
+	}
+	return t.Unix()
 }

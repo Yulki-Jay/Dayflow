@@ -39,8 +39,41 @@ func (a *App) SetPlan(day string, p Plan) error {
 	if e != nil {
 		return e
 	}
-	_, e = a.s.Exec("INSERT OR REPLACE INTO goals VALUES(?,?,?)", day, p.Skip, b)
-	return e
+	tx, e := a.s.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("INSERT OR REPLACE INTO goals VALUES(?,?,?)", day, p.Skip, b); e != nil {
+		return e
+	}
+	now := time.Now().Unix()
+	if _, e = tx.Exec("INSERT OR REPLACE INTO day_goals(day,focus_target_minutes,distraction_limit_minutes,is_skipped,created_at,updated_at) VALUES(?,?,?,?,?,?)", day, p.FocusMinutes, p.Limit, p.Skip, now, now); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("DELETE FROM day_goal_categories WHERE day=?", day); e != nil {
+		return e
+	}
+	c := a.Settings()
+	for order, name := range p.Focus {
+		for _, cat := range c.Categories {
+			if cat.Name == name {
+				if _, e = tx.Exec("INSERT INTO day_goal_categories VALUES(?,?,?,?,?,?)", day, "focus", cat.ID, cat.Name, cat.Color, order); e != nil {
+					return e
+				}
+			}
+		}
+	}
+	for order, name := range p.Distract {
+		for _, cat := range c.Categories {
+			if cat.Name == name {
+				if _, e = tx.Exec("INSERT INTO day_goal_categories VALUES(?,?,?,?,?,?)", day, "distraction", cat.ID, cat.Name, cat.Color, order); e != nil {
+					return e
+				}
+			}
+		}
+	}
+	return tx.Commit()
 }
 func (s *store) plan(c Config, day string) (Progress, error) {
 	p := Progress{Plan: Plan{FocusMinutes: 240, Limit: 30, Focus: []string{c.Categories[0].Name}, Distract: []string{}}}
@@ -181,6 +214,9 @@ func (a *App) Rate(id, start, end int64, value string) error {
 	}
 	for _, r := range parts {
 		if _, e = tx.Exec("INSERT INTO ratings VALUES(?,?,?,?)", v.Day, r.Start, r.End, r.Value); e != nil {
+			return e
+		}
+		if _, e = tx.Exec("INSERT OR REPLACE INTO timeline_review_ratings(start_ts,end_ts,rating) VALUES(?,?,?)", r.Start, r.End, r.Value); e != nil {
 			return e
 		}
 	}
