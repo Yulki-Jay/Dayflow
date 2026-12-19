@@ -4,6 +4,7 @@ function settings() {
     `<label>${label}<input id="c${key}" type="${type}" autocomplete="off" placeholder="${esc(placeholder)}" value="${esc(cfg[key])}"></label>`;
   const toggle = (key, label) =>
     `<label class="toggle"><input type="checkbox" id="c${key}" ${cfg[key] ? "checked" : ""}>${label}</label>`;
+  const rules = { ...cfg.Rules };
   const categories = cfg.Categories.map((v) => ({ ...v }));
   $("#page").innerHTML = `<div class="report settings">
  <div class="row wrap"><b>Dayflow for Windows</b><div class="spacer"></div><button id="exit">退出应用</button><button class="primary" id="saveCfg">保存设置</button></div>
@@ -22,7 +23,7 @@ function settings() {
  ${field("Key", "API Key", "password", st.HasKey ? "已保存，留空保留" : "可留空")}
  ${toggle("Forget", "删除已保存的密钥")}
  <button id="test">保存并测试模型</button></article>
- <article><h2>活动分类</h2><div id="categories"></div><button id="add">＋ 添加分类</button></article>
+ <article><h2>活动分类</h2><p>说明供模型参考。离线模式按顺序匹配主要应用名和标题关键词，多个关键词以英文逗号分隔。没有匹配时使用首个分类。修改仅影响新卡片。</p><div id="categories"></div><button id="add">＋ 添加分类</button></article>
  <article><h2>WebDAV 同步</h2>
  <p>同一目录中的 Mac 和其他 Windows 活动会以只读方式显示。本机标识 <code>${esc(st.Device)}</code></p>
  ${field("Server", "服务器地址", "url", "https://example.org/dav/")}
@@ -39,12 +40,13 @@ function settings() {
     $("#categories").innerHTML = categories
       .map(
         (c, i) =>
-          `<div class="row category"><input type="color" aria-label="颜色" value="${color(c.colorHex)}"><input aria-label="分类名称" value="${esc(c.name)}" ${c.isSystem ? "disabled" : ""}><input placeholder="分类说明" value="${esc(c.description)}">${!c.isSystem && i !== 0 ? '<button aria-label="移除">×</button>' : ""}</div>`,
+          `<div class="row category"><input type="color" aria-label="颜色" value="${color(c.colorHex)}"><input aria-label="分类名称" value="${esc(c.name)}" ${c.isSystem ? "disabled" : ""}><input placeholder="分类说明" value="${esc(c.description)}">${c.isIdle ? "" : `<input aria-label="离线关键词" placeholder="离线关键词" value="${esc(rules[c.id])}">`}${!c.isSystem && i !== 0 ? '<button aria-label="移除">×</button>' : ""}</div>`,
       )
       .join("");
     all(".category").forEach((r, i) => {
       r.oninput = () => {
-        const [paint, name, desc] = r.querySelectorAll("input");
+        const [paint, name, desc, keywords] = r.querySelectorAll("input");
+        if (keywords) rules[categories[i].id] = keywords.value;
         Object.assign(categories[i], {
           name: name.value,
           colorHex: paint.value,
@@ -75,6 +77,9 @@ function settings() {
     const c = {
       ...cfg,
       Zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      Rules: Object.fromEntries(
+        categories.map((c) => [c.id, rules[c.id] || ""]),
+      ),
       Categories: categories.map((v, i) => ({ ...v, order: i })),
     };
     for (const key of Object.keys(cfg)) {

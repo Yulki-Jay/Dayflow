@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -130,5 +131,31 @@ func TestRecordingWhileAnalyzing(t *testing.T) {
 	check(t, e)
 	if len(group) != 1 || group[0].ID != 2 {
 		t.Fatal(group)
+	}
+}
+
+func TestOfflineRulesAndSegmentation(t *testing.T) {
+	c := defaults()
+	var g []sample
+	for i := 0; i < 16; i++ {
+		app := "Code"
+		if i == 4 || i >= 9 {
+			app = "spotify"
+		}
+		g = append(g, sample{App: app, At: int64(i * 10), Span: 10})
+	}
+	if n := len(localSegment(g)); n != 9 {
+		t.Fatalf("boundary %d", n)
+	}
+	if a := describe(c, g[9:]); a.Category != "Personal" {
+		t.Fatal(a)
+	}
+	if a := describe(c, g[:9]); a.Category != "Work" {
+		t.Fatal(a)
+	}
+	b, e := json.Marshal(c.Categories)
+	check(t, e)
+	if strings.Contains(string(b), "Spotify") {
+		t.Fatal("local rules leaked")
 	}
 }

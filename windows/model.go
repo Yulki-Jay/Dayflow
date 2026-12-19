@@ -125,6 +125,7 @@ func parseSnapshot(b []byte, day string) (s Snapshot, err error) {
 }
 
 type Config struct {
+	Rules                                                                    map[string]string
 	Enabled, Onboarded, Startup, AI, Vision, AutoSync, Media                 bool
 	Interval, Retention, LimitMB                                             int
 	Endpoint, Model, Language, Exclude, Server, Folder, Filename, User, Zone string
@@ -135,6 +136,10 @@ func defaults() Config {
 	c := Config{Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,incognito,inprivate,无痕,隐私浏览,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
 	for i, name := range []string{"Work", "Personal", "Distraction", "Idle"} {
 		c.Categories = append(c.Categories, Category{ID: uuid.NewString(), Name: name, Color: []string{"#709CFF", "#52C3BD", "#FF856E", "#A0AEC0"}[i], Order: i, Idle: i == 3, System: i == 3})
+	}
+	c.Rules = map[string]string{
+		c.Categories[1].ID: "Spotify,网易云音乐",
+		c.Categories[2].ID: "TikTok,YouTube Shorts,抖音",
 	}
 	return c
 }
@@ -180,8 +185,12 @@ func (c Config) excluded(app, title string) bool {
 	if app == "" || strings.EqualFold(app, "Dayflow") {
 		return true
 	}
+	return matches(c.Exclude, app, title)
+}
+
+func matches(rule, app, title string) bool {
 	haystack := strings.ToLower(app + " " + title)
-	for _, word := range strings.Split(strings.ToLower(c.Exclude), ",") {
+	for _, word := range strings.Split(strings.ToLower(rule), ",") {
 		if w := strings.TrimSpace(word); w != "" && strings.Contains(haystack, w) {
 			return true
 		}

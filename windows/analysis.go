@@ -175,6 +175,12 @@ func describe(c Config, g []sample) Activity {
 			break
 		}
 	}
+	for _, cat := range c.Categories {
+		if !cat.Idle && matches(c.Rules[cat.ID], apps[0], a.Title) {
+			a.Category = cat.Name
+			break
+		}
+	}
 	a.Detail = strings.Join(lines, "\n")
 	for _, app := range apps[:min(len(apps), 6)] {
 		if a.Summary != "" {
@@ -232,6 +238,26 @@ func (s *store) enrich(ctx context.Context, m model, g []sample, a Activity) (Ac
 	return a, nil
 }
 
+// Ignore momentary switches but give a sustained application change its own
+// card when there is no model to interpret the relationship between tasks.
+func localSegment(g []sample) []sample {
+	if len(g) < 2 || idle(g) {
+		return g
+	}
+	for start := 1; start < len(g); {
+		end := start + 1
+		for end < len(g) && g[end].App == g[start].App {
+			end++
+		}
+		if g[start].App != g[0].App && g[start].At-g[0].At >= 60 &&
+			g[end-1].At+int64(g[end-1].Span)-g[start].At >= 60 {
+			return g[:start]
+		}
+		start = end
+	}
+	return g
+}
+
 func (m model) scope() string {
 	return digest([]byte(fmt.Sprintf("%s\x00%s\x00%t", m.cfg.Endpoint, m.cfg.Model, m.cfg.Vision)))
 }
@@ -247,6 +273,9 @@ func (s *store) analyze(ctx context.Context, m model, force bool) error {
 		group, e := s.batchBefore(time.Now(), force, limit)
 		if e != nil || len(group) == 0 {
 			return e
+		}
+		if !m.cfg.AI {
+			group = localSegment(group)
 		}
 		a, e := s.enrich(ctx, m, group, describe(m.cfg, group))
 		if ctx.Err() != nil {
