@@ -26,6 +26,8 @@ func openStore(path string) (*store, error) {
  PRAGMA journal_mode=WAL;
  PRAGMA busy_timeout=5000;
  PRAGMA secure_delete=ON;
+ CREATE TABLE IF NOT EXISTS goals(day TEXT PRIMARY KEY,skip INTEGER,body BLOB);
+ CREATE TABLE IF NOT EXISTS ratings(day TEXT,start INTEGER,end INTEGER,rating TEXT,PRIMARY KEY(day,start));
  CREATE TABLE IF NOT EXISTS flow(id TEXT PRIMARY KEY,started INTEGER,ended INTEGER,body BLOB);
  CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY,value BLOB NOT NULL);
  CREATE TABLE IF NOT EXISTS samples(id INTEGER PRIMARY KEY AUTOINCREMENT,day TEXT,at INTEGER,span INTEGER,app TEXT,title TEXT,idle INTEGER,card INTEGER DEFAULT 0);

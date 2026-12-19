@@ -49,6 +49,11 @@ require("node:readline")
   await p.click("#later");
   await p.waitForSelector("#preview img");
   assert.equal(await p.locator(".entry").count(), 6);
+  await p.click("#goals");
+  await p.click("#savePlan");
+  await p.click("#rate");
+  await p.click("[data-rating=focused]");
+  await p.waitForSelector("text=回顾 17%");
   await shot("timeline");
   await p.click("#edit");
   await p.fill("#title", "窗口 <b> 安全测试");

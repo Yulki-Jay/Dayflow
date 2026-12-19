@@ -247,7 +247,12 @@ async function render() {
   if (page === "Daily") daily();
   else if (page === "Weekly") weeklyPage(range);
   else if (weekView) weekGrid(range);
-  else timeline();
+  else {
+    progress = await api.Progress(day);
+    if (token !== sequence) return;
+    timeline();
+    goalBar();
+  }
   host.scrollTop = 0;
 }
 function welcome() {
@@ -280,7 +285,7 @@ function timeline() {
       )
       .join(
         "",
-      )}</select><button id="analyze">立即分析</button></div><div id="filters"></div><div id="entries"></div></div><aside></aside></div>`;
+      )}</select><button id="analyze">立即分析</button></div><div id="plan" class="row wrap"></div><div id="filters"></div><div id="entries"></div></div><aside></aside></div>`;
   $("#search").oninput = (e) => {
     query = e.target.value;
     entries();
@@ -370,8 +375,9 @@ async function detail(v) {
  <div id="media"></div><h3>摘要</h3><p>${esc(v.summary)}</p>
  ${v.detailedSummary ? `<details open><summary>活动详情</summary><p>${esc(v.detailedSummary)}</p></details>` : ""}
  ${(v.distractions || []).map((x) => `<h3>分心 · ${esc(x.title)}</h3><p>${esc(x.startTime)} – ${esc(x.endTime)}　${esc(x.summary)}</p>`).join("")}
- ${local ? `<div class="row wrap"><button id="edit">编辑</button><button id="retry">重新分析</button><button id="delete">删除</button></div>` : "<small>来自同步设备，仅供查看</small>"}`;
+ ${local ? `<div class="row wrap"><button id="rate">评分</button><button id="edit">编辑</button><button id="retry">重新分析</button><button id="delete">删除</button></div>` : "<small>来自同步设备，仅供查看</small>"}`;
   if (local) {
+    $("#rate").onclick = () => rateCard(v);
     $("#edit").onclick = () => editCard(v);
     $("#retry").onclick = () =>
       confirmAction("使用当前模型重新分析并替换这张卡片？", async () => {

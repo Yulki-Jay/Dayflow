@@ -655,3 +655,17 @@ dialog::backdrop {
 .Weekly circle:hover {
   fill: #fff5e0;
 }
+#plan {
+  margin-top: 10px;
+  gap: 7px;
+}
+#plan progress {
+  flex: 1;
+  max-width: 100px;
+  min-width: 20px;
+  accent-color: #4ba895;
+}
+#plan button {
+  font-size: 12px;
+  padding: 5px 8px;
+}
