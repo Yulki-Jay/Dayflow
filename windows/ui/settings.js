@@ -1,0 +1,135 @@
+"use strict";
+function settings() {
+  const field = (key, label, type = "text", placeholder = "") =>
+    `<label>${label}<input id="c${key}" type="${type}" autocomplete="off" placeholder="${esc(placeholder)}" value="${esc(cfg[key])}"></label>`;
+  const toggle = (key, label) =>
+    `<label class="toggle"><input type="checkbox" id="c${key}" ${cfg[key] ? "checked" : ""}>${label}</label>`;
+  const categories = cfg.Categories.map((v) => ({ ...v }));
+  $("#page").innerHTML = `<div class="report settings">
+ <div class="row wrap"><b>Dayflow for Windows</b><div class="spacer"></div><button id="exit">退出应用</button><button class="primary" id="saveCfg">保存设置</button></div>
+ <article><h2>记录与隐私</h2>
+ ${toggle("Startup", "登录 Windows 时启动并最小化到托盘")}
+ <div class="row wrap">${field("Interval", "采样间隔（1–60 秒）", "number")}${field("Retention", "截图保留天数", "number")}${field("LimitMB", "截图容量上限（MB）", "number")}</div>
+ ${field("Exclude", "排除前台应用名或标题关键词，用英文逗号分隔")}
+ <p>记录前台窗口所在的整块屏幕，排除规则无法遮挡其他可见窗口。截图和时间线保存在 %LOCALAPPDATA%&#92;Dayflow 内，未单独加密。</p>
+ <div class="row"><small>截图占用 ${(st.Bytes / 1048576).toFixed(1)} MB</small><button id="purge">清除本机截图</button></div></article>
+ <article><h2>模型</h2>
+ ${toggle("AI", "启用 OpenAI 兼容接口，发送窗口标题与活动信息")}
+ ${toggle("Vision", "额外发送每批最多 12 张截图，需要视觉模型")}
+ <p>默认使用本机 Ollama。LM Studio 通常使用 http://127.0.0.1:1234/v1 。远程接口请使用 HTTPS。更换地址需重新填写密钥。</p>
+ ${field("Endpoint", "接口地址（含 /v1 或完整 chat/completions 路径）")}
+ <div class="row wrap">${field("Model", "模型 ID")}${field("Language", "输出语言")}</div>
+ ${field("Key", "API Key", "password", st.HasKey ? "已保存，留空保留" : "可留空")}
+ ${toggle("Forget", "删除已保存的密钥")}
+ <button id="test">保存并测试模型</button></article>
+ <article><h2>活动分类</h2><div id="categories"></div><button id="add">＋ 添加分类</button></article>
+ <article><h2>WebDAV 同步</h2>
+ <p>同一目录中的 Mac 和其他 Windows 活动会以只读方式显示。本机标识 <code>${esc(st.Device)}</code></p>
+ ${field("Server", "服务器地址", "url", "https://example.org/dav/")}
+ <div class="row wrap">${field("User", "用户名")}${field("Password", "密码", "password", st.HasPassword ? "已保存，留空保留" : "")}</div>
+ ${toggle("ForgetDAV", "删除已保存的密码")}
+ <div class="row wrap">${field("Folder", "远程文件夹")}${field("Filename", "每日 JSON 文件名")}</div>
+ ${toggle("AutoSync", "启动时及每 15 分钟同步时间线与日报")}
+ ${toggle("Media", "上传截图及缩略图（远端无端到端加密）")}
+ <p>手动同步也会发布本机全部留存日期。关闭媒体或本机清理不会删除远端媒体。请勿与他人共享目录。</p>
+ <div class="row wrap"><button id="sync">保存并立即同步</button><button id="cancelSync">取消同步</button></div>
+ </article>
+ <article><h2>导出 Markdown</h2><div class="row wrap"><input type="date" id="from" value="${day}">至<input type="date" id="to" value="${day}"><button id="export">导出时间线</button></div></article></div>`;
+  function draw() {
+    $("#categories").innerHTML = categories
+      .map(
+        (c, i) =>
+          `<div class="row category"><input type="color" aria-label="颜色" value="${color(c.colorHex)}"><input aria-label="分类名称" value="${esc(c.name)}" ${c.isSystem ? "disabled" : ""}><input placeholder="分类说明" value="${esc(c.description)}">${!c.isSystem && i !== 0 ? '<button aria-label="移除">×</button>' : ""}</div>`,
+      )
+      .join("");
+    all(".category").forEach((r, i) => {
+      r.oninput = () => {
+        const [paint, name, desc] = r.querySelectorAll("input");
+        Object.assign(categories[i], {
+          name: name.value,
+          colorHex: paint.value,
+          description: desc.value,
+        });
+      };
+      const remove = r.querySelector("button");
+      if (remove)
+        remove.onclick = () => {
+          categories.splice(i, 1);
+          draw();
+        };
+    });
+  }
+  draw();
+  $("#add").onclick = () => {
+    categories.splice(-1, 0, {
+      id: crypto.randomUUID(),
+      name: "",
+      colorHex: "#d692ec",
+      description: "",
+      isSystem: false,
+      isIdle: false,
+    });
+    draw();
+  };
+  async function save() {
+    const c = {
+      ...cfg,
+      Zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      Categories: categories.map((v, i) => ({ ...v, order: i })),
+    };
+    for (const key of Object.keys(cfg)) {
+      const input = $("#c" + key);
+      if (input)
+        c[key] =
+          input.type === "checkbox"
+            ? input.checked
+            : input.type === "number"
+              ? Number(input.value)
+              : input.value.trim();
+    }
+    await api.Save(
+      c,
+      $("#cKey").value,
+      $("#cPassword").value,
+      $("#cForget").checked,
+      $("#cForgetDAV").checked,
+    );
+    cfg = await api.Settings();
+    await refresh();
+    if (page === "Settings") {
+      const pos = $("#page").scrollTop;
+      settings();
+      $("#page").scrollTop = pos;
+    }
+    toast("设置已保存");
+  }
+  $("#saveCfg").onclick = save;
+  $("#exit").onclick = () => desktop.Quit();
+  $("#test").onclick = async () => {
+    await save();
+    await operate($("#test"), async () => toast(await api.TestModel()));
+  };
+  $("#sync").onclick = async () => {
+    if (st.Syncing) {
+      toast("同步正在进行");
+      return;
+    }
+    await save();
+    await operate($("#sync"), async () => {
+      await api.Sync();
+      await refresh();
+      toast("同步完成");
+    });
+  };
+  $("#cancelSync").onclick = () => api.CancelSync();
+  $("#purge").onclick = () =>
+    confirmAction(
+      "清除所有本机截图？活动卡片与已上传的媒体会保留。",
+      async () => {
+        await api.ClearImages();
+        await refresh();
+        settings();
+      },
+    );
+  $("#export").onclick = () => desktop.Export($("#from").value, $("#to").value);
+}

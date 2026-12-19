@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; media-src data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Dayflow</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="journal.js"></script>
+    <script defer src="settings.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <nav></nav>
+    <main>
+      <header></header>
+      <section id="page"></section>
+      <footer></footer>
+    </main>
+    <dialog></dialog>
+    <div role="status" hidden id="toast"></div>
+  </body>
+</html>
