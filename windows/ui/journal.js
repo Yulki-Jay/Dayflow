@@ -50,7 +50,12 @@ function bars(rows, key) {
   );
 }
 function heat(rows, byDay) {
-  const list = groups(rows, (c) => (byDay ? weekday(c.day) : c.category));
+  const list = byDay
+    ? daysOf(monday(day)).map((d) => [
+        weekday(d),
+        rows.filter((v) => v.day === d),
+      ])
+    : groups(rows, (c) => c.category);
   if (!list.length) return "<p>暂无记录</p>";
   const times = Array.from({ length: 48 }, (_, n) => (n / 2 + 4) % 24);
   return (
@@ -78,8 +83,13 @@ function weeklyPage(first) {
   const previous = new Map();
   for (const v of work) {
     const last = previous.get(v.owner);
-    if (last && last.day === v.day && apps(last) !== apps(v))
-      switches.push({ ...v, pair: apps(last) + " → " + apps(v) });
+    if (
+      last &&
+      last.day === v.day &&
+      Date.parse(v.startAt) - Date.parse(last.endAt) < 120000 &&
+      apps(last) !== apps(v)
+    )
+      switches.push({ ...v, source: apps(last), target: apps(v) });
     previous.set(v.owner, v);
   }
   $("#page").innerHTML =
@@ -87,14 +97,8 @@ function weeklyPage(first) {
  <p>活动 ${duration(total(work))}　·　分心分类 ${duration(total(distracted))}　·　应用切换 ${switches.length} 次</p>
  <article><h2>每周工作流</h2>${heat(cards, true)}</article>
  <div class="cols"><article><h2>时间分布</h2>${bars(work, (v) => v.category)}</article><article><h2>常用应用</h2>${bars(work, apps)}</article>
- <article><h2>分类与应用</h2>${bars(work, (v) => v.category + " · " + apps(v))}</article>
- <article><h2>常见切换</h2>${
-   groups(switches, (v) => v.pair)
-     .sort((a, b) => b[1].length - a[1].length)
-     .slice(0, 8)
-     .map(([pair, items]) => `<p>${esc(pair)}　·　${items.length} 次</p>`)
-     .join("") || "<p>暂无应用切换</p>"
- }</article></div><small>按来源累计，设备同时工作时会分别计时。热图使用本机时区。</small></div>`;
+ <article><h2>应用切换关系</h2>${interactions(work, switches, apps)}</article>
+ <article><h2>分类与应用</h2>${distribution(work, apps)}</article></div><small>按来源累计，设备同时工作时会分别计时。热图使用本机时区。</small></div>`;
 }
 function unpack(payload) {
   try {
@@ -128,12 +132,29 @@ function daily() {
        `<article><h2>${esc(ownerName(j.Owner))} · 只读</h2><p>${esc(unpack(j.Data.standups[0].payload).join("\n"))}</p></article>`,
    )
    .join("")}</div>`;
+  const bulletIDs = new Map();
+  if (own) {
+    const note = JSON.parse(own.Data.standups[0].payload);
+    for (const item of [...(note.highlights || []), ...(note.tasks || [])])
+      bulletIDs.set(item.text, item.id);
+  }
   const lines = (id) =>
     $(id)
       .value.split("\n")
       .filter(Boolean)
-      .map((text) => ({ id: crypto.randomUUID(), text }));
-  $("#saveNote").onclick = async () => {
+      .map((text, i) => {
+        const key = id + "|" + i + "|" + text;
+        const uuid =
+          bulletIDs.get(key) || bulletIDs.get(text) || crypto.randomUUID();
+        bulletIDs.delete(text);
+        bulletIDs.set(key, uuid);
+        return { id: uuid, text };
+      });
+  const noteDay = day;
+  let timer;
+  async function saveNote(showToast) {
+    clearTimeout(timer);
+    if (!$("#high") || noteDay !== day) return;
     const payload = {
       highlightsTitle: "昨日进展",
       tasksTitle: "今日计划",
@@ -142,9 +163,20 @@ function daily() {
       tasks: lines("#tasks"),
       blockersBody: $("#blocks").value,
     };
-    await api.Note(day, JSON.stringify(payload));
-    toast("日报已保存");
-  };
+    const flush = pendingNote;
+    await api.Note(noteDay, JSON.stringify(payload));
+    if (flush === pendingNote) pendingNote = null;
+    if (showToast) toast("日报已保存");
+  }
+  $("#saveNote").onclick = () => saveNote(true);
+  all(".Daily textarea").forEach(
+    (el) =>
+      (el.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => saveNote(false), 600);
+        pendingNote = () => saveNote(false);
+      }),
+  );
   $("#copy").onclick = async () => {
     await desktop.Copy(
       "昨日进展\n" +
@@ -190,6 +222,7 @@ function daily() {
         if (draft[i])
           $(id).value = [$(id).value, draft[i]].filter(Boolean).join("\n");
       });
+      await saveNote(false);
     });
 }
 async function chat(token) {

@@ -64,11 +64,16 @@ require("node:readline")
   await p.click("#saveNote");
   await p.waitForSelector("text=日报已保存");
   await shot("daily");
+  await p.fill("#blocks", "等待反馈");
   await p.click("[data-page=Weekly]");
   await p.waitForSelector(".stat");
+  assert.equal(await p.locator(".heat").count(), 7);
+  assert.equal(await p.locator(".Weekly svg").count(), 2);
+  await p.locator(".Weekly svg").last().scrollIntoViewIfNeeded();
   await shot("weekly");
   await p.click("[data-page=Daily]");
   assert.equal(await p.inputValue("#tasks"), "完成打包");
+  assert.equal(await p.inputValue("#blocks"), "等待反馈");
   await p.click("[data-page=Chat]");
   await p.fill("#question", "安全测试");
   await p.click("#ask");

@@ -26,9 +26,9 @@ func TestBrowser(t *testing.T) {
 	check(t, e)
 	for i, title := range []string{"校对每日同步字段", "为日历添加跨周测试", "午餐计划", "整理会议记录", "浏览视频", "撰写发布说明"} {
 		start, _ := time.ParseInLocation("2006-01-02 15:04", day+" 09:00", time.Local)
-		start = start.Add(time.Duration(i) * 20 * time.Minute)
+		start = start.Add(time.Duration(i) * time.Minute)
 		for n := 0; n < 3; n++ {
-			check(t, a.s.add(sample{Day: day, At: start.Unix() + int64(n*10), Span: 10, App: "Code", Title: title}, jpeg))
+			check(t, a.s.add(sample{Day: day, At: start.Unix() + int64(n*10), Span: 10, App: []string{"Code", "Terminal", "Maps", "Teams", "Edge", "Code"}[i], Title: title}, jpeg))
 		}
 		check(t, a.Analyze(0))
 		cat := a.Settings().Categories[[]int{0, 0, 1, 0, 2, 0}[i]].Name

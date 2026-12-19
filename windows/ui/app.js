@@ -41,6 +41,7 @@ const ownerName = (o) =>
   o === "local" ? "本机" : o === "mac" ? "Mac" : "Windows · " + o.slice(0, 8);
 const api = window.go.main.App,
   desktop = window.go.main.Desktop;
+let pendingNote;
 let page = "Timeline",
   day,
   st,
@@ -148,6 +149,10 @@ async function refresh() {
   if (page === "Flow" && prev?.Until && !st.Until) await render();
 }
 async function navigate(p, d = day) {
+  if (pendingNote) {
+    await pendingNote();
+    pendingNote = null;
+  }
   page = p;
   day = d;
   choice = "";

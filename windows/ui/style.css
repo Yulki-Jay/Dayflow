@@ -641,3 +641,17 @@ dialog::backdrop {
     transition: none;
   }
 }
+.Weekly svg {
+  width: 100%;
+  font-size: 12px;
+  fill: #493a31;
+}
+.Weekly .ribbon {
+  opacity: 0.32;
+}
+.Weekly .ribbon:hover {
+  opacity: 0.85;
+}
+.Weekly circle:hover {
+  fill: #fff5e0;
+}
