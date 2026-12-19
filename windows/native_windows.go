@@ -120,8 +120,41 @@ func capture(c Config) (sample, []byte, error) {
 	if after != hwnd || newTitle != title {
 		return skip, nil, nil
 	}
-	b, e := scaledJPEG(im, 1280)
-	return p, b, e
+	width := max(1, min(3840, im.Bounds().Dx()*c.Height/im.Bounds().Dy()))
+	b, e := scaledJPEG(im, width)
+	if e != nil {
+		return skip, nil, e
+	}
+	if c.Shield || c.filterBrowser(app) {
+		var handle uintptr
+		var frame []byte
+		if c.filterBrowser(app) {
+			handle = uintptr(hwnd)
+		}
+		if c.Shield {
+			frame = b
+		}
+		result, e := localInspector.inspect(handle, frame)
+		if e != nil {
+			return skip, nil, e
+		}
+		if handle != 0 {
+			if result.HostName == "" {
+				return skip, nil, errors.New("浏览器地址不可用，已跳过该次采样")
+			}
+			if c.blocked(result.HostName) {
+				return skip, nil, nil
+			}
+		}
+		b, p.Title, e = c.mask(b, title, result)
+		if e != nil {
+			return skip, nil, e
+		}
+		if current, _, currentTitle := foreground(); current != hwnd || currentTitle != title {
+			return skip, nil, nil
+		}
+	}
+	return p, b, nil
 }
 func alert(msg string) {
 	text, _ := windows.UTF16PtrFromString(msg)

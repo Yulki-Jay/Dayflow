@@ -11,6 +11,27 @@ function settings() {
  <article><h2>记录与隐私</h2>
  ${toggle("Startup", "登录 Windows 时启动并最小化到托盘")}
  <div class="row wrap">${field("Interval", "采样间隔（1–60 秒）", "number")}${field("Retention", "截图保留天数", "number")}${field("LimitMB", "截图容量上限（MB）", "number")}</div>
+ <label>最大截图高度<select id="cHeight"><option value="1080">1080 px</option><option value="720">720 px</option></select></label>
+ ${toggle("PrivateWindows", "跳过标题标明隐私模式的浏览器窗口")}
+ <details><summary>屏蔽网站和敏感信息</summary>
+ <p>勾选网站类型或填写域名后，将在本机读取支持的浏览器地址栏。无法确定地址时跳过该帧。下列清单无法覆盖所有网站。</p>
+ <div class="row wrap">${Object.entries({
+   bankingAndFinance: "银行和金融",
+   health: "医疗",
+   governmentAndTax: "政务和税务",
+   dating: "交友",
+   adult: "成人",
+   cryptoWallets: "数字钱包",
+ })
+   .map(
+     ([id, name]) =>
+       `<label class="toggle"><input type="checkbox" value="${id}" data-site ${cfg.BlockedSites?.includes(id) ? "checked" : ""}>${name}</label>`,
+   )
+   .join("")}</div>
+ ${field("Domains", "额外屏蔽域名，用英文逗号分隔")}
+ ${toggle("Shield", "在本机使用 Windows OCR 遮挡敏感文本")}
+ ${field("MaskTerms", "额外遮挡关键词，用英文逗号分隔")}
+ <p>需要 Windows OCR 语言包。识别失败会放弃该帧。规则无法识别全部敏感信息，仅影响之后的录制。</p></details>
  ${field("Exclude", "排除前台应用名或标题关键词，用英文逗号分隔")}
  <p>记录前台窗口所在的整块屏幕，排除规则无法遮挡其他可见窗口。截图和时间线保存在 %LOCALAPPDATA%&#92;Dayflow 内，未单独加密。</p>
  <div class="row"><small>截图占用 ${(st.Bytes / 1048576).toFixed(1)} MB</small><button id="purge">清除本机截图</button></div></article>
@@ -39,6 +60,7 @@ function settings() {
  <div class="row wrap"><button id="sync">保存并立即同步</button><button id="cancelSync">取消同步</button><button id="clearPeers">清除同步缓存</button></div>
  </article>
  <article><h2>导出 Markdown</h2><div class="row wrap"><input type="date" id="from" value="${day}">至<input type="date" id="to" value="${day}"><button id="export">导出时间线</button></div></article></div>`;
+  $("#cHeight").value = cfg.Height;
   const provider = $("#cProvider");
   provider.value = cfg.Provider || "compatible";
   const presets = {
@@ -122,6 +144,8 @@ function settings() {
               ? Number(input.value)
               : input.value.trim();
     }
+    c.Height = Number(c.Height);
+    c.BlockedSites = all("[data-site]:checked").map((v) => v.value);
     await api.Save(
       c,
       $("#cKey").value,

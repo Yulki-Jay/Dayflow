@@ -41,7 +41,7 @@ func TestIsolatedCapture(t *testing.T) {
 	}
 	info, e := jpeg.DecodeConfig(bytes.NewReader(b))
 	check(t, e)
-	if info.Width > 1280 || info.Width < 100 {
+	if info.Height > c.Height || info.Width < 100 {
 		t.Fatal(info)
 	}
 	c.Exclude = "notepad"

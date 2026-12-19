@@ -24,6 +24,7 @@ type platform struct {
 	alert   func(string)
 }
 type App struct {
+	configRev                  uint64
 	flow                       flowControl
 	ctx                        context.Context
 	s                          *store
@@ -104,6 +105,7 @@ func (a *App) persist(v settings) error {
 		return e
 	}
 	a.stopWatcher()
+	a.configRev++
 	a.cfg = v
 	return nil
 }
@@ -411,7 +413,9 @@ func (a *App) run() {
 			return
 		case now := <-tick.C:
 			a.resumeIfDue(now)
-			c := a.Settings()
+			a.mu.RLock()
+			c, rev := a.cfg.Config, a.configRev
+			a.mu.RUnlock()
 			if a.finishFlow(now.Unix()) {
 				go a.os.alert("本轮专注已结束，休息一下吧。")
 			}
@@ -437,7 +441,7 @@ func (a *App) run() {
 			next = now.Add(time.Duration(c.Interval) * time.Second)
 			p, b, e := a.os.capture(c)
 			a.mu.Lock()
-			if e == nil && a.cfg.Enabled && p.App != "" && !a.cfg.excluded(p.App, p.Title) {
+			if e == nil && rev == a.configRev && a.cfg.Enabled && p.App != "" && !a.cfg.excluded(p.App, p.Title) {
 				e = a.s.add(p, b)
 				if e == nil {
 					a.observe(p, b)

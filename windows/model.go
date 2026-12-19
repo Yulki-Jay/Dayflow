@@ -125,6 +125,10 @@ func parseSnapshot(b []byte, day string) (s Snapshot, err error) {
 }
 
 type Config struct {
+	Shield, PrivateWindows                                                   bool
+	Height                                                                   int
+	Domains, MaskTerms                                                       string
+	BlockedSites                                                             []string
 	Provider, CardPrompt                                                     string
 	Agents, AgentEdits                                                       bool
 	Rules                                                                    map[string]string
@@ -135,7 +139,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	c := Config{Provider: "compatible", Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,incognito,inprivate,无痕,隐私浏览,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
+	c := Config{Height: 1080, PrivateWindows: true, Provider: "compatible", Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,authy,dashlane,enpass,lastpass,nordpass,protonpass,trezor,yubico,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
 	for i, name := range []string{"Work", "Personal", "Distraction", "Idle"} {
 		c.Categories = append(c.Categories, Category{ID: uuid.NewString(), Name: name, Color: []string{"#709CFF", "#52C3BD", "#FF856E", "#A0AEC0"}[i], Order: i, Idle: i == 3, System: i == 3})
 	}
@@ -153,6 +157,9 @@ func endpoint(raw string) (*url.URL, error) {
 	return u, nil
 }
 func (c Config) validate() error {
+	if c.Height != 1080 && c.Height != 720 {
+		return errors.New("录制高度应为 720 或 1080")
+	}
 	if c.Interval < 1 || c.Interval > 60 || c.Retention < 1 || c.Retention > 365 || c.LimitMB < 64 || c.LimitMB > 102400 {
 		return errors.New("请检查采样间隔、保留天数和容量")
 	}
@@ -187,7 +194,7 @@ func (c Config) excluded(app, title string) bool {
 	if app == "" || strings.EqualFold(app, "Dayflow") {
 		return true
 	}
-	return matches(c.Exclude, app, title)
+	return (c.PrivateWindows && matches("incognito,inprivate,private browsing,private window,无痕,隐私浏览,隐私窗口,隐身模式,in privaten fenster", app, title)) || matches(c.Exclude, app, title)
 }
 
 func matches(rule, app, title string) bool {
