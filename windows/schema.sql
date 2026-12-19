@@ -13,7 +13,7 @@
               CREATE INDEX IF NOT EXISTS idx_chunks_status ON chunks(status);
               CREATE INDEX IF NOT EXISTS idx_chunks_start_ts ON chunks(start_ts);
               CREATE INDEX IF NOT EXISTS idx_chunks_status_start_ts ON chunks(status, start_ts);
-              
+
               -- Analysis batches: groups chunks for LLM processing
               CREATE TABLE IF NOT EXISTS analysis_batches (
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -26,7 +26,7 @@
                   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
               );
               CREATE INDEX IF NOT EXISTS idx_analysis_batches_status ON analysis_batches(status);
-              
+
               -- Junction table linking batches to chunks
               CREATE TABLE IF NOT EXISTS batch_chunks (
                   batch_id INTEGER NOT NULL REFERENCES analysis_batches(id) ON DELETE CASCADE,
@@ -34,7 +34,7 @@
                   PRIMARY KEY (batch_id, chunk_id)
               );
               CREATE INDEX IF NOT EXISTS idx_batch_chunks_chunk ON batch_chunks(chunk_id);
-              
+
               -- Timeline cards: stores activity summaries
               CREATE TABLE IF NOT EXISTS timeline_cards (
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,7 +66,7 @@
                   rating TEXT NOT NULL
               );
               CREATE INDEX IF NOT EXISTS idx_review_ratings_time ON timeline_review_ratings(start_ts, end_ts);
-              
+
               -- Observations: stores LLM transcription outputs
               CREATE TABLE IF NOT EXISTS observations (
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -102,7 +102,7 @@
                   PRIMARY KEY (batch_id, screenshot_id)
               );
               CREATE INDEX IF NOT EXISTS idx_batch_screenshots_screenshot ON batch_screenshots(screenshot_id);
-          
+
 
               CREATE TABLE IF NOT EXISTS journal_entries (
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -118,7 +118,7 @@
               );
               CREATE INDEX IF NOT EXISTS idx_journal_entries_day ON journal_entries(day);
               CREATE INDEX IF NOT EXISTS idx_journal_entries_status ON journal_entries(status);
-          
+
 
               CREATE TABLE IF NOT EXISTS daily_standup_entries (
                   standup_day TEXT NOT NULL PRIMARY KEY,
@@ -127,7 +127,7 @@
                   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
               );
               CREATE INDEX IF NOT EXISTS idx_daily_standup_entries_created_at ON daily_standup_entries(created_at DESC);
-          
+
 
               CREATE TABLE IF NOT EXISTS day_goals (
                   day TEXT NOT NULL PRIMARY KEY,
@@ -150,7 +150,7 @@
               );
               CREATE INDEX IF NOT EXISTS idx_day_goal_categories_day_kind
               ON day_goal_categories(day, kind, sort_order);
-          
+
 
               CREATE TABLE IF NOT EXISTS llm_calls (
                   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -177,7 +177,7 @@
               CREATE INDEX IF NOT EXISTS idx_llm_calls_created ON llm_calls(created_at DESC);
               CREATE INDEX IF NOT EXISTS idx_llm_calls_group ON llm_calls(call_group_id, attempt);
               CREATE INDEX IF NOT EXISTS idx_llm_calls_batch ON llm_calls(batch_id);
-          
+
 
               CREATE TABLE IF NOT EXISTS chat_conversations (
                   id TEXT NOT NULL PRIMARY KEY,
