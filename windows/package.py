@@ -9,7 +9,8 @@ import shutil
 os.chdir(Path(__file__).resolve().parent)
 out = Path("../release")
 out.mkdir(exist_ok=True)
-version = os.environ.get("VERSION") or re.search(r'const version = "([0-9.]+)"', Path("model.go").read_text(encoding="utf-8")).group(1)
+raw_version = os.environ.get("VERSION") or re.search(r'const version = "([0-9.]+)"', Path("model.go").read_text(encoding="utf-8")).group(1)
+version = re.match(r"\d+\.\d+\.\d+", raw_version).group(0)
 tags = "desktop,production"
 target = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0")
 
