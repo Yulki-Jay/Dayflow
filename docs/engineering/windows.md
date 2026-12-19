@@ -1,0 +1,17 @@
+# Dayflow Windows 开发记录
+
+## 基线与设计
+
+- 本仓库 0576d64 基于 2.6.0。以 Core/Sync/WebDAVTimelineSync.swift、WebDAVMediaSync.swift、DailyRecapModels.swift 和每日备份测试为互操作依据。原版按本地 04:00 分日，源设备决定 day，Keychain 保存密码，单向 PUT 全量替换同一天。
+- 官方 JerryZLiu/Dayflow 343fe6b（2.9.11，MIT）为产品基线。对照 ScreenRecorder、RecordingPreferences、AnalysisManager、IdleBatchClassifier、LLMTypes、OpenAICompatibleProvider、WeeklyDashboardBuilder 和 MainView。默认 10 秒采样，15 分钟分析，超过两分钟的中断切段，空闲不调用模型。周一开周，日历日与时间线日分开。
+- 社区 SeiShonagon520/Dayflow ac6d3e0（CC BY-NC-SA 4.0）仅调研 Win32 前台识别、敏感窗口过滤、后台任务恢复和托盘生命周期。不引入该项目代码、文案或资源。
+- windows/ 独立 Go 模块，Wails 使用系统 WebView2，静态界面随 exe 嵌入，无需常驻 Python 服务。SQLite 存记录，凭据由当前用户 DPAPI 保护。默认全离线，录制、模型、媒体上传分别授权。原始素材用 v1 已支持的 JPEG，避免对 HEVC 编码器的依赖。
+- 界面复用仓库图标。左侧窄导航，顶部日期、筛选，中央时间线，右侧活动详情和可拖动回放。参考官方暖白 #fffdf8、杏色 #ffdfc6、橙 #ec692d、墨色 #332a26、灰褐 #82746a。衬线标题与 Segoe UI / 微软雅黑正文。日报以工作流格子和站会为主，周报提供应用与分类分布。
+- shared/webdav/ 维护跨语言契约样本。保留 macOS 原路径，每台 Windows 使用 devices/<UUID>/YYYY-MM-DD/timeline.json。来源与活动 ID 联合标识，只允许修改本机记录，其他设备作为只读副本。用条件写保护同路径竞争，不向远端传播物理清理。
+
+## 验证路线
+
+1. 本地数据、分日、批处理、重启恢复和模型异常走 Go 测试。
+2. 使用临时 DAV 服务验证两端样本、重试、冲突、媒体与隐私。
+3. 在 Chromium 检查主要页面与操作，单独交叉编译 Win32 代码。
+4. 用 NSIS 打包并检查产物，Windows 原生与 macOS 原生验证分别记录。

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-09-17T02:30:00Z",
+  "source": {
+    "app": "Dayflow",
+    "appVersion": "1.4.0",
+    "timeZone": "Asia/Shanghai"
+  },
+  "categories": [
+    {
+      "id": "F4C2906D-02D8-476E-86CA-26C05C1F6FBB",
+      "name": "Coding / Debugging",
+      "colorHex": "#6677F5",
+      "description": "Implementation and debugging",
+      "order": 0,
+      "isSystem": false,
+      "isIdle": false
+    }
+  ],
+  "activities": [
+    {
+      "id": 42,
+      "startAt": "2026-09-17T02:00:00Z",
+      "endAt": "2026-09-17T02:30:00Z",
+      "day": "2026-09-17",
+      "startTime": "10:00 AM",
+      "endTime": "10:30 AM",
+      "category": "Coding / Debugging",
+      "subcategory": "Implementation",
+      "title": "Build WebDAV timeline sync",
+      "summary": "Implemented JSON snapshot upload.",
+      "detailedSummary": "Added settings, authentication, export, and upload.",
+      "appSites": {
+        "primary": "Xcode",
+        "secondary": null
+      }
+    }
+  ],
+  "standups": [
+    {
+      "day": "2026-09-17",
+      "payload": "{\"highlightsTitle\": \"Yesterday\", \"highlights\": [{\"id\": \"f36c8e02-aaa2-4ced-8538-5fe5297d8932\", \"text\": \"Test sync\"}], \"tasksTitle\": \"Today\", \"tasks\": [], \"blockersTitle\": \"Blockers\", \"blockersBody\": \"\"}"
+    }
+  ]
+}
