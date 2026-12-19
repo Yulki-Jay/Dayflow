@@ -1,0 +1,84 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func check(t *testing.T, e error) {
+	t.Helper()
+	if e != nil {
+		t.Fatal(e)
+	}
+}
+func testStore(t *testing.T) *store {
+	t.Helper()
+	s, e := openStore(filepath.Join(t.TempDir(), "test.db"))
+	check(t, e)
+	t.Cleanup(func() { s.Close() })
+	return s
+}
+func fixture(t *testing.T) []byte {
+	b, e := os.ReadFile("../shared/webdav/day-v1.json")
+	check(t, e)
+	return b
+}
+
+func TestSwiftContract(t *testing.T) {
+	b := fixture(t)
+	a, e := parseSnapshot(b, "2026-09-17")
+	check(t, e)
+	if len(a.Activities) != 1 || a.Activities[0].Sites.Primary != "Xcode" || len(a.Standups) != 1 {
+		t.Fatal(a)
+	}
+	if _, e = parseSnapshot(b, "2026-09-16"); e == nil {
+		t.Fatal("wrong day accepted")
+	}
+}
+func TestCalendarBoundary(t *testing.T) {
+	z, e := time.LoadLocation("Europe/Berlin")
+	check(t, e)
+	for _, m := range []time.Month{3, 10} {
+		day := time.Date(2026, m, 29, 4, 0, 0, 0, z)
+		if dayOf(day) != day.Format(time.DateOnly) || dayOf(day.Add(-time.Second)) != day.AddDate(0, 0, -1).Format(time.DateOnly) {
+			t.Fatal(day)
+		}
+	}
+}
+func TestStore(t *testing.T) {
+	s := testStore(t)
+	c := defaults()
+	check(t, c.validate())
+	d := "2026-09-17"
+	p := sample{ID: 1, Day: d, At: 1}
+	check(t, s.add(p, []byte("test")))
+	check(t, s.commitBatch([]sample{p}, Activity{Day: d}))
+	if e := s.commitBatch([]sample{p}, Activity{Day: d}); e == nil {
+		t.Fatal("duplicate batch committed")
+	}
+	check(t, s.edit(1, "test", "Work", "summary"))
+	check(t, s.note(d, "{}"))
+	check(t, s.prune(c, time.Now()))
+	if _, e := s.image(1); e == nil {
+		t.Fatal("picture retained")
+	}
+	a, e := s.local(c, d)
+	check(t, e)
+	if len(a.Activities) != 1 || a.Activities[0].Title != "test" || len(a.Standups) != 1 {
+		t.Fatal(a)
+	}
+	check(t, s.remove(1))
+}
+func TestPrivacy(t *testing.T) {
+	c := defaults()
+	if c.Enabled || c.Media || c.AI || !c.excluded("Chrome", "INPRIVATE") || !c.excluded("KeePassXC", "") {
+		t.Fatal(c)
+	}
+	for _, raw := range []string{"http://remote.com", "https://user:pass@host", "file:///path"} {
+		if _, e := endpoint(raw); e == nil {
+			t.Fatal(raw)
+		}
+	}
+}
