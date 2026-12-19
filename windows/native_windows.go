@@ -7,8 +7,10 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unsafe"
 )
@@ -125,4 +127,10 @@ func alert(msg string) {
 	text, _ := windows.UTF16PtrFromString(msg)
 	title, _ := windows.UTF16PtrFromString("Dayflow")
 	win.MessageBox(0, text, title, win.MB_OK|win.MB_ICONINFORMATION|win.MB_SETFOREGROUND)
+}
+
+func init() {
+	configureChild = func(cmd *exec.Cmd) {
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	}
 }

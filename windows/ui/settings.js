@@ -15,13 +15,16 @@ function settings() {
  <p>记录前台窗口所在的整块屏幕，排除规则无法遮挡其他可见窗口。截图和时间线保存在 %LOCALAPPDATA%&#92;Dayflow 内，未单独加密。</p>
  <div class="row"><small>截图占用 ${(st.Bytes / 1048576).toFixed(1)} MB</small><button id="purge">清除本机截图</button></div></article>
  <article><h2>模型</h2>
- ${toggle("AI", "启用 OpenAI 兼容接口，发送窗口标题与活动信息")}
+<label>服务<select id="cProvider"><option value="compatible">OpenAI 兼容接口</option><option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option><option value="gemini">Google Gemini</option><option value="codex">ChatGPT · Codex CLI</option><option value="claude">Claude Code CLI</option></select></label>
+ ${toggle("AI", "启用智能分析，发送窗口标题与活动信息")}
  ${toggle("Vision", "额外发送每批最多 12 张截图，需要视觉模型")}
  <p>默认使用本机 Ollama。LM Studio 通常使用 http://127.0.0.1:1234/v1 。远程接口请使用 HTTPS。更换地址需重新填写密钥。</p>
  ${field("Endpoint", "接口地址（含 /v1 或完整 chat/completions 路径）")}
  <div class="row wrap">${field("Model", "模型 ID")}${field("Language", "输出语言")}</div>
  ${field("Key", "API Key", "password", st.HasKey ? "已保存，留空保留" : "可留空")}
  ${toggle("Forget", "删除已保存的密钥")}
+ <label>补充摘要要求<textarea id="cCardPrompt">${esc(cfg.CardPrompt)}</textarea></label>
+ <p id="cliHelp">命令行模式需要已登录的原生 EXE。数据将交给此工具及其模型服务，Codex 图片会写入临时目录并在调用结束时清除。</p>
  <button id="test">保存并测试模型</button></article>
  <article><h2>活动分类</h2><p>说明供模型参考。离线模式按顺序匹配主要应用名和标题关键词，多个关键词以英文逗号分隔。没有匹配时使用首个分类。修改仅影响新卡片。</p><div id="categories"></div><button id="add">＋ 添加分类</button></article>
  <article><h2>WebDAV 同步</h2>
@@ -36,6 +39,33 @@ function settings() {
  <div class="row wrap"><button id="sync">保存并立即同步</button><button id="cancelSync">取消同步</button><button id="clearPeers">清除同步缓存</button></div>
  </article>
  <article><h2>导出 Markdown</h2><div class="row wrap"><input type="date" id="from" value="${day}">至<input type="date" id="to" value="${day}"><button id="export">导出时间线</button></div></article></div>`;
+  const provider = $("#cProvider");
+  provider.value = cfg.Provider || "compatible";
+  const presets = {
+    gemini: [
+      "https://generativelanguage.googleapis.com/v1beta",
+      "gemini-2.5-flash",
+    ],
+    ollama: ["http://127.0.0.1:11434/v1", "qwen2.5vl:7b"],
+    lmstudio: ["http://127.0.0.1:1234/v1", ""],
+    compatible: ["https://api.openai.com/v1", ""],
+    codex: [cfg.Endpoint, "gpt-5"],
+    claude: [cfg.Endpoint, "sonnet"],
+  };
+  function displayProvider() {
+    const cli = ["claude", "codex"].includes(provider.value);
+    for (const id of ["#cEndpoint", "#cKey", "#cForget"])
+      $(id).closest("label").style.display = cli ? "none" : "";
+    $("#cliHelp").hidden = !cli;
+  }
+  provider.onchange = () => {
+    const [endpoint, model] = presets[provider.value];
+    $("#cEndpoint").value = endpoint;
+    $("#cModel").value = model;
+    $("#cKey").value = "";
+    displayProvider();
+  };
+  displayProvider();
   function draw() {
     $("#categories").innerHTML = categories
       .map(

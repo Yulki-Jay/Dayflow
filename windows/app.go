@@ -111,7 +111,7 @@ func (a *App) Save(c Config, key, password string, clearKey, clearPassword bool)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	// Never forward a saved credential to a different endpoint.
-	if key == "" && !clearKey && c.Endpoint == a.cfg.Endpoint {
+	if key == "" && !clearKey && c.Endpoint == a.cfg.Endpoint && c.Provider == a.cfg.Provider {
 		key = a.cfg.Key
 	}
 	if password == "" && !clearPassword && c.Server == a.cfg.Server && c.User == a.cfg.User {

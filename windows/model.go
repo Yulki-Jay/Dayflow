@@ -125,6 +125,7 @@ func parseSnapshot(b []byte, day string) (s Snapshot, err error) {
 }
 
 type Config struct {
+	Provider, CardPrompt                                                     string
 	Agents, AgentEdits                                                       bool
 	Rules                                                                    map[string]string
 	Enabled, Onboarded, Startup, AI, Vision, AutoSync, Media                 bool
@@ -134,7 +135,7 @@ type Config struct {
 }
 
 func defaults() Config {
-	c := Config{Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,incognito,inprivate,无痕,隐私浏览,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
+	c := Config{Provider: "compatible", Interval: 10, Retention: 7, LimitMB: 2048, Endpoint: "http://127.0.0.1:11434/v1", Model: "qwen2.5vl:7b", Language: "简体中文", Exclude: "1password,bitwarden,keepass,incognito,inprivate,无痕,隐私浏览,密码管理", Folder: "Dayflow", Filename: "timeline.json", Zone: "UTC"}
 	for i, name := range []string{"Work", "Personal", "Distraction", "Idle"} {
 		c.Categories = append(c.Categories, Category{ID: uuid.NewString(), Name: name, Color: []string{"#709CFF", "#52C3BD", "#FF856E", "#A0AEC0"}[i], Order: i, Idle: i == 3, System: i == 3})
 	}
