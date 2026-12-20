@@ -267,7 +267,7 @@ struct WebDAVDailyBackup: Sendable {
       where !screenshot.isDeleted && screenshot.fileSize != nil {
       let date = screenshot.capturedDate
       if cachedDay == nil || date < cachedDay!.startOfDay || date >= cachedDay!.endOfDay {
-        cachedDay = date.getDayInfoFor4AMBoundary(calendar: calendar)
+        cachedDay = date.getDayInfoFor4AMBoundary(in: calendar)
       }
       frames[cachedDay!.dayString, default: []].append(screenshot)
     }
