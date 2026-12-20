@@ -59,3 +59,14 @@ Windows 测试默认验证 DPAPI 往返。只有在专用、无私人内容的�
 - “问答”支持多个本地会话、重命名、删除、取消模型请求、日期引用跳转和时间分布图。“代理”页支持 MCP 权限和 Claude Code / Codex 会话回顾。读取本机代理记录不会自动上传，模型总结前会单独确认。
 - 设置支持 Gemini 原生接口、OpenAI 兼容接口、Ollama、LM Studio、Codex CLI、Claude Code CLI、补充摘要要求、深色模式、应用图标、FFmpeg HEVC 压缩和 H.264 延时视频导出。
 - Windows 隐私设置支持隐私浏览窗口跳过、敏感网站域名过滤、本机 OCR 敏感文字遮挡以及额外关键词。OCR、浏览器地址和遮挡都在截图保存前执行，识别失败会丢弃该帧。
+
+
+### 自包含 Windows 安装包
+
+从 `v0.1.5-windows-macos` 开始，Windows 安装程序会把以下组件一并打包到安装包中。
+
+- Microsoft WebView2 Evergreen Standalone x64 安装程序。安装 Dayflow 时静默安装，之后由系统 WebView2 运行时供 Wails 使用。
+- FFmpeg Windows x64 可执行文件，安装到 Dayflow 的 `tools` 目录。HEVC 压缩、H.264 延时视频和媒体解码优先使用该版本。
+- 官方 Flow 视频资源。构建时从 macOS 工程转换成 WebView2 兼容的 MP4，并嵌入 Windows 应用。
+
+因此自包含安装包会显著大于早期约 5 MB 的轻量包，预计约 300 MB 以上。旧版依赖系统 WebView2 和 PATH 中的 FFmpeg。

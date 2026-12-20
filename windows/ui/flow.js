@@ -4,6 +4,11 @@ const when = (seconds) =>
     hour: "2-digit",
     minute: "2-digit",
   });
+function flowMedia() {
+  const assets = ["flow_bath_loop", "flow_fire_loop", "flow_wave_loop"];
+  const chosen = assets[(new Date().getSeconds() / 20) | 0] || assets[0];
+  return `<video class="flow-creature" autoplay muted loop playsinline aria-label="Flow visual"><source src="flow/${chosen}.mp4" type="video/mp4"></video>`;
+}
 function flowLog(f) {
   return f.Events.map(
     (item) => `<p><small>${when(item.At)}</small>　${esc(item.Detail)}</p>`,
@@ -25,7 +30,7 @@ async function focusPage(token) {
  <p>开启后会向当前模型发送目标、窗口信息与最近的提醒记录。启用视觉时附带当前截图。需要开启模型和记录。</p>
  <button class="primary" id="focus">开始专注</button>`;
   $("#page").innerHTML =
-    `<div class="report"><div class="cols"><article>${active}</article><article><h2>专注回顾</h2>
+    `<div class="report"><div class="cols"><article>${active}${flowMedia()}</article><article><h2>专注回顾</h2>
  ${
    sessions
      .filter((v) => v.End)

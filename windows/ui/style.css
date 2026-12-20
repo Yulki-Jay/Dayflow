@@ -792,3 +792,4 @@ dialog::backdrop {
     font-size: 11px;
   }
 }
+.flow-creature { display:block; width:min(100%, 420px); max-height:230px; object-fit:contain; margin:18px auto 4px; border-radius:14px; background:#241d1b; }

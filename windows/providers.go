@@ -80,12 +80,21 @@ func (m model) gemini(ctx context.Context, instructions, prompt string, images [
 var configureChild = func(*exec.Cmd) {}
 
 func program(name string) (string, error) {
-	if runtime.GOOS == "windows" {
-		name += ".exe"
+	executableName := name
+	if runtime.GOOS == "windows" && !strings.HasSuffix(strings.ToLower(executableName), ".exe") {
+		executableName += ".exe"
 	}
-	p, e := exec.LookPath(name)
+	if name == "ffmpeg" {
+		if exe, err := os.Executable(); err == nil {
+			bundled := filepath.Join(filepath.Dir(exe), "tools", executableName)
+			if info, statErr := os.Stat(bundled); statErr == nil && !info.IsDir() {
+				return bundled, nil
+			}
+		}
+	}
+	p, e := exec.LookPath(executableName)
 	if e != nil || !filepath.IsAbs(p) {
-		return "", fmt.Errorf("找不到 %s，请将其安装到 PATH 后重启 Dayflow", name)
+		return "", fmt.Errorf("找不到 %s，请使用完整安装包或将其安装到 PATH 后重启 Dayflow", name)
 	}
 	return p, nil
 }

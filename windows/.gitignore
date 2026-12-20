@@ -1,1 +1,4 @@
 *.syso
+ui/flow/*.mp4
+.dayflow-cache/
+__pycache__/

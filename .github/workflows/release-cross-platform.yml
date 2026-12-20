@@ -35,7 +35,7 @@ jobs:
             release/Dayflow-*-windows-x64-setup.exe.sha256
   macos:
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - name: Build macOS app without signing credentials
