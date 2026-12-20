@@ -32,8 +32,6 @@ final class FlowAgentSettings: ObservableObject {
   @Published var jpegQuality: Double { didSet { set(jpegQuality, "flowAgentJpegQuality") } }
   /// Consecutive failed turns before the agent gives up for the session.
   @Published var maxFailures: Int { didSet { set(maxFailures, "flowAgentMaxFailures") } }
-  /// Send Apple OCR text of the screen instead of the image (for text-only models).
-  @Published var textOnly: Bool { didSet { set(textOnly, "flowAgentTextOnly") } }
   /// Per-tick timeout for the Codex process.
   @Published var tickTimeoutSeconds: Double {
     didSet { set(tickTimeoutSeconds, "flowAgentTickTimeout") }
@@ -73,18 +71,17 @@ final class FlowAgentSettings: ObservableObject {
   private init() {
     let d = UserDefaults.standard
     agentEnabled = d.object(forKey: "flowAgentEnabled") as? Bool ?? true
-    model = d.string(forKey: "flowAgentModel").flatMap { $0.isEmpty ? nil : $0 } ?? "gpt-6-astra"
+    model = d.string(forKey: "flowAgentModel").flatMap { $0.isEmpty ? nil : $0 } ?? "gpt-6-luna"
     let effort = d.string(forKey: "flowAgentReasoning") ?? "low"
     reasoningEffort = Self.reasoningEfforts.contains(effort) ? effort : "low"
     let tick = d.double(forKey: "flowAgentTickSeconds")
-    tickSeconds = tick >= 5 ? tick : 15
+    tickSeconds = tick >= 5 ? tick : 60
     let height = d.integer(forKey: "flowAgentShotHeight")
     screenshotHeight = height >= 240 ? height : 1080
     let quality = d.double(forKey: "flowAgentJpegQuality")
     jpegQuality = quality > 0 ? quality : 0.6
     let failures = d.integer(forKey: "flowAgentMaxFailures")
     maxFailures = failures > 0 ? failures : 3
-    textOnly = d.bool(forKey: "flowAgentTextOnly")
     let timeout = d.double(forKey: "flowAgentTickTimeout")
     tickTimeoutSeconds = timeout >= 10 ? timeout : 60
     briefingTemplate = d.string(forKey: "flowAgentBriefing") ?? ""
@@ -133,13 +130,12 @@ final class FlowAgentSettings: ObservableObject {
   /// Back to the built-in values (keeps the nudge variant).
   func resetToDefaults() {
     agentEnabled = true
-    model = "gpt-6-astra"
+    model = "gpt-6-luna"
     reasoningEffort = "low"
-    tickSeconds = 15
+    tickSeconds = 60
     screenshotHeight = 1080
     jpegQuality = 0.6
     maxFailures = 3
-    textOnly = false
     tickTimeoutSeconds = 60
     briefingTemplate = ""
     extraInstructions = ""

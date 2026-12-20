@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsOtherTabView: View {
   @ObservedObject var viewModel: OtherSettingsViewModel
   @ObservedObject var launchAtLoginManager: LaunchAtLoginManager
+  @ObservedObject private var dailyBrief = DailyBriefStore.shared
   @AppStorage(DayflowAppearance.storageKey) private var appearance: DayflowAppearance = .system
   @FocusState private var isOutputLanguageFocused: Bool
   @State private var appLanguage = AppLanguagePreferences.selection()
@@ -75,6 +76,24 @@ struct SettingsOtherTabView: View {
           )
         }
 
+        SettingsRow(
+          label: String(localized: "Pause lengths"),
+          subtitle: String(localized: "The three timed options shown when you pause Dayflow.")
+        ) {
+          HStack(spacing: 6) {
+            ForEach(viewModel.pausePresetMinutes.indices, id: \.self) { index in
+              Picker("Pause length", selection: $viewModel.pausePresetMinutes[index]) {
+                ForEach(PausePresets.minuteOptions, id: \.self) { minutes in
+                  Text(verbatim: PauseDuration.timed(minutes: minutes).shortLabel).tag(minutes)
+                }
+              }
+              .pickerStyle(.menu)
+              .labelsHidden()
+              .frame(width: 78)
+            }
+          }
+        }
+
         SettingsRow(label: String(localized: "Share crash reports and anonymous usage data")) {
           SettingsToggle(isOn: $viewModel.analyticsEnabled)
         }
@@ -104,18 +123,64 @@ struct SettingsOtherTabView: View {
           SettingsToggle(isOn: $viewModel.showDailyGoalPopups)
         }
 
+        if dailyBrief.isEligible {
+          SettingsRow(
+            label: String(localized: "Daily brief"),
+            subtitle: dailyBriefSubtitle
+          ) {
+            SettingsToggle(
+              isOn: Binding(
+                get: { dailyBrief.isUserEnabled },
+                set: { dailyBrief.isUserEnabled = $0 }
+              )
+            )
+          }
+        }
+
         SettingsRow(
           label: String(localized: "Save all timelapses to disk"),
           subtitle:
             String(
               localized:
                 "New and reprocessed timeline cards will pre-generate timelapse videos and store them on disk instead of building them on demand. Uses more storage and background processing."
-            ),
-          showsDivider: false
+            )
         ) {
           SettingsToggle(isOn: $viewModel.saveAllTimelapsesToDisk)
         }
+
+        SettingsRow(
+          label: String(localized: "Getting started guide"),
+          subtitle: String(
+            localized:
+              "Replay the welcome tour and bring back the first-day checklist on your timeline."),
+          showsDivider: false
+        ) {
+          SettingsSecondaryButton(
+            title: String(localized: "Show again"),
+            action: { GettingStarted.replay() }
+          )
+        }
       }
+    }
+  }
+
+  private var dailyBriefSubtitle: String {
+    switch dailyBrief.activeProvider {
+    case .chatGPT:
+      return String(
+        localized:
+          "Each morning, Codex reads yesterday's timeline and puts together personalized reading, news, and a recap. Runs on your ChatGPT plan."
+      )
+    case .gemini:
+      return String(
+        localized:
+          "Each morning, Gemini reads yesterday's timeline and puts together personalized reading, news, and a recap. Uses your Gemini API key."
+      )
+    case .claude, nil:
+      return String(
+        localized:
+          "Each morning, Claude Code reads yesterday's timeline and your connected apps and writes you a brief. Runs on your Claude plan."
+      )
     }
   }
 

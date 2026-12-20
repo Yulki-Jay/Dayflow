@@ -16,6 +16,10 @@ struct AppRootView: View {
   @State private var activeWhatsNewVersion: String? = nil
   @State private var shouldMarkWhatsNewSeen = false
   @State private var goalFlowPresentation: DayGoalFlowPresentation? = nil
+  @State private var isShowingGettingStartedTour = false
+  @State private var isGettingStartedTourReplay = false
+  /// True while the Spring card (or the booking page it opens) is up.
+  @State private var isShowingSpringSplash = false
 
   var body: some View {
     ZStack {
@@ -24,9 +28,14 @@ struct AppRootView: View {
         .environmentObject(categoryStore)
 
       goalFlowOverlay
+
+      gettingStartedTourOverlay
+
+      springSplashOverlay
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .onAppear {
+      showGettingStartedTourIfPending()
       guard whatsNewNote == nil else { return }
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
         if let note = WhatsNewConfiguration.pendingReleaseForCurrentBuild() {
@@ -34,6 +43,10 @@ struct AppRootView: View {
           activeWhatsNewVersion = note.version
           shouldMarkWhatsNewSeen = true
         }
+      }
+      // Before the star card and surveys, which stay away while it's up.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+        showSpringSplashIfEligible(source: "launch")
       }
       DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
         showGitHubStarPromptIfEligible(source: "launch")
@@ -55,6 +68,16 @@ struct AppRootView: View {
           "version": release.version
         ])
     }
+    .onReceive(NotificationCenter.default.publisher(for: .showGettingStartedTour)) { _ in
+      isGettingStartedTourReplay = true
+      withAnimation(.easeOut(duration: 0.25)) {
+        isShowingGettingStartedTour = true
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: .showSpringSplash)) { _ in
+      // Debug: shows it even if it was seen or this Mac doesn't qualify.
+      presentSpringSplash(source: "debug")
+    }
     .onReceive(NotificationCenter.default.publisher(for: .timelineDataUpdated)) { _ in
       showGitHubStarPromptIfEligible(source: "first_card")
       showSurveyIfEligible(source: "new_card")
@@ -62,10 +85,20 @@ struct AppRootView: View {
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
     ) { _ in
+      // A brief that popped up at launch skips the splash; this catches the next visit.
+      showSpringSplashIfEligible(source: "app_active")
       showSurveyIfEligible(source: "app_active")
+      // Picks up a change to the splash's rollout without a relaunch.
+      SpringSplash.refreshRolloutIfStale()
+    }
+    .onReceive(NotificationCenter.default.publisher(for: AnalyticsService.featureFlagsDidLoad)) {
+      _ in
+      // The check at launch usually runs before PostHog's flags arrive.
+      showSpringSplashIfEligible(source: "flags_loaded")
     }
     .onChange(of: whatsNewNote == nil) { _, isDismissed in
       if isDismissed {
+        showSpringSplashIfEligible(source: "after_whats_new")
         showGitHubStarPromptIfEligible(source: "launch")
         showSurveyIfEligible(source: "launch")
       }
@@ -102,9 +135,83 @@ struct AppRootView: View {
     }
   }
 
+  @ViewBuilder
+  private var gettingStartedTourOverlay: some View {
+    if isShowingGettingStartedTour {
+      GettingStartedTourOverlay(
+        isReplay: isGettingStartedTourReplay, onFinish: finishGettingStartedTour
+      )
+      .transition(.opacity)
+      .zIndex(4)
+    }
+  }
+
+  @ViewBuilder
+  private var springSplashOverlay: some View {
+    if isShowingSpringSplash {
+      SpringSplashOverlay(onClose: hideSpringSplash)
+        .transition(.opacity)
+        .zIndex(5)
+    }
+  }
+
+  /// Once, to people with the Slack app and Claude or ChatGPT as a Dayflow provider,
+  /// and only when nothing else is on screen.
+  private func showSpringSplashIfEligible(source: String) {
+    guard !isShowingSpringSplash,
+      whatsNewNote == nil,
+      goalFlowPresentation == nil,
+      !isShowingGettingStartedTour,
+      !isShowingGitHubStarPrompt,
+      !SurveyCenter.shared.isShowingSurvey,
+      !DailyBriefStore.shared.isPresented,
+      SpringSplash.isEligible
+    else { return }
+    presentSpringSplash(source: source)
+  }
+
+  private func presentSpringSplash(source: String) {
+    AnalyticsService.shared.capture(
+      "spring_splash_shown",
+      [
+        "source": source,
+        "provider": SpringSplash.chatProvider?.providerLabel ?? "none",
+        "variant": SpringSplash.analyticsVariant,
+      ])
+    withAnimation(.easeOut(duration: 0.25)) {
+      isShowingSpringSplash = true
+    }
+  }
+
+  /// The overlay records what they picked and marks the splash seen before calling this.
+  private func hideSpringSplash() {
+    withAnimation(.easeOut(duration: 0.2)) {
+      isShowingSpringSplash = false
+    }
+  }
+
+  private func showGettingStartedTourIfPending() {
+    guard UserDefaults.standard.bool(forKey: GettingStarted.Keys.tourPending) else { return }
+    // Let the timeline's entrance animation land first.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+      withAnimation(.easeOut(duration: 0.25)) {
+        isShowingGettingStartedTour = true
+      }
+    }
+  }
+
+  private func finishGettingStartedTour() {
+    UserDefaults.standard.set(false, forKey: GettingStarted.Keys.tourPending)
+    withAnimation(.easeOut(duration: 0.2)) {
+      isShowingGettingStartedTour = false
+    }
+    isGettingStartedTourReplay = false
+  }
+
   private var canShowGitHubStarPrompt: Bool {
     !isShowingGitHubStarPrompt && whatsNewNote == nil && goalFlowPresentation == nil
-      && !SurveyCenter.shared.isShowingSurvey
+      && !isShowingGettingStartedTour && !SurveyCenter.shared.isShowingSurvey
+      && !isShowingSpringSplash
   }
 
   /// Keeps the star card off the day a survey was shown.
@@ -117,7 +224,7 @@ struct AppRootView: View {
   private func showSurveyIfEligible(source: String) {
     SurveyCenter.shared.checkForSurvey(source: source) {
       whatsNewNote == nil && goalFlowPresentation == nil && !isShowingGitHubStarPrompt
-        && !isCheckingGitHubStar
+        && !isCheckingGitHubStar && !isShowingGettingStartedTour && !isShowingSpringSplash
     }
   }
 
@@ -215,7 +322,6 @@ struct AppRootView: View {
   }
 }
 
-@main
 struct DayflowApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
   @AppStorage("didOnboard") private var didOnboard = false
@@ -396,7 +502,7 @@ struct DayflowApp: App {
           UserDefaults.standard.removeObject(forKey: "onboardingSelectedProviderID")
           // Force quit and restart the app to show onboarding
           Task { @MainActor in
-            AppDelegate.allowTermination = true
+            AppDelegate.permitTermination(reason: "reset_onboarding")
             NSApp.terminate(nil)
           }
         }
@@ -425,10 +531,15 @@ struct DayflowApp: App {
           FlowSessionMirror.shared.simulateDistraction()
         }
         .keyboardShortcut("D", modifiers: [.command, .shift])
-        Button("Flow: Nudge Style — \(FlowNudgeVariant.current.title)") {
+        Button("Flow: Nudge Style: \(FlowNudgeVariant.current.title)") {
           FlowNudgeVariant.current = FlowNudgeVariant.current.next
           flowNudgeVariant = FlowNudgeVariant.current.rawValue
         }
+        #if DEBUG
+          Button("Show Spring Splash") {
+            NotificationCenter.default.post(name: .showSpringSplash, object: nil)
+          }
+        #endif
       }
     }
     .defaultSize(width: 1200, height: 800)
@@ -492,6 +603,10 @@ struct DayflowApp: App {
         NotificationCenter.default.post(name: .navigateToDaily, object: nil)
       case .support:
         NotificationCenter.default.post(name: .navigateToSupport, object: nil)
+      case .flow:
+        NotificationCenter.default.post(name: .navigateToFlow, object: nil)
+      case .timeline:
+        NotificationCenter.default.post(name: .navigateToTimeline, object: nil)
       case .weekly:
         NotificationCenter.default.post(name: .navigateToWeekly, object: nil)
       }
@@ -504,16 +619,23 @@ struct DayflowApp: App {
 extension Notification.Name {
   static let analyticsPreferenceChanged = Notification.Name("analyticsPreferenceChanged")
   static let showWhatsNew = Notification.Name("showWhatsNew")
+  static let showGettingStartedTour = Notification.Name("showGettingStartedTour")
+  /// Debug menu: shows the Spring splash regardless of who qualifies.
+  static let showSpringSplash = Notification.Name("showSpringSplash")
   static let navigateToDaily = Notification.Name("navigateToDaily")
   static let navigateToSupport = Notification.Name("navigateToSupport")
   static let navigateToWeekly = Notification.Name("navigateToWeekly")
   static let timelineDataUpdated = Notification.Name("timelineDataUpdated")
   static let showTimelineFailureToast = Notification.Name("showTimelineFailureToast")
+  static let hideTimelineFailureToast = Notification.Name("hideTimelineFailureToast")
   static let showScreenRecordingPermissionNotice = Notification.Name(
     "showScreenRecordingPermissionNotice")
   static let openProvidersSettings = Notification.Name("openProvidersSettings")
   static let openAccountSettings = Notification.Name("openAccountSettings")
+  /// Switches the main window to Settings and opens its Account tab.
+  static let navigateToAccountSettings = Notification.Name("navigateToAccountSettings")
   static let navigateToFlow = Notification.Name("navigateToFlow")
+  static let navigateToTimeline = Notification.Name("navigateToTimeline")
 }
 
 @MainActor

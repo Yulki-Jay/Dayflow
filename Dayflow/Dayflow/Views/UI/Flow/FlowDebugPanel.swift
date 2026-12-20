@@ -17,7 +17,7 @@ struct FlowDebugPanel: View {
   @ObservedObject private var timeline = FlowSessionTimeline.shared
   @State private var isOpen = false
   @State private var tab: Tab = .log
-  @State private var toastText = "Nice streak — keep it up!"
+  @State private var toastText = "Nice streak, keep it up!"
   @State private var showBriefing = false
 
   private enum Tab: String, CaseIterable {
@@ -148,7 +148,7 @@ struct FlowDebugPanel: View {
         Toggle("Watch the screen during sessions", isOn: $settings.agentEnabled)
           .font(.system(size: 11))
         row("Model") {
-          TextField("gpt-6-astra", text: $settings.model)
+          TextField("gpt-6-luna", text: $settings.model)
             .textFieldStyle(.roundedBorder)
             .font(.system(size: 11, design: .monospaced))
         }
@@ -173,9 +173,9 @@ struct FlowDebugPanel: View {
         }
         slider(
           String(format: "JPEG quality %.2f", settings.jpegQuality), value: $settings.jpegQuality,
-          in: 0.3...0.95, step: 0.05)
-        Toggle("Text only (send Apple OCR text instead of the image)", isOn: $settings.textOnly)
-          .font(.system(size: 11))
+          in: 0.3...0.95, step: 0.05
+        )
+        .font(.system(size: 11))
         slider(
           "Turn timeout \(Int(settings.tickTimeoutSeconds))s", value: $settings.tickTimeoutSeconds,
           in: 10...180, step: 5)
@@ -232,7 +232,7 @@ struct FlowDebugPanel: View {
           .overlay(alignment: .topLeading) {
             if settings.briefingTemplate.isEmpty {
               Text(
-                "Empty = built-in. Placeholders: {{started}} {{length}} {{style}} {{goals}} {{style_rules}} {{evidence_intro}} {{evidence_rules}} {{tick_seconds}}"
+                "Empty = built-in. Placeholders: {{started}} {{length}} {{style}} {{goals}} {{style_rules}} {{tick_seconds}} {{timeline_mechanics}}"
               )
               .font(.system(size: 10))
               .foregroundColor(.white.opacity(0.45))
@@ -249,7 +249,7 @@ struct FlowDebugPanel: View {
         .frame(height: 64)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.06)))
       HStack {
-        Text("Prompt changes apply on Restart agent (a new Codex conversation).")
+        Text("Prompt changes apply on Restart agent (a new conversation).")
           .font(.system(size: 10))
           .foregroundColor(.white.opacity(0.6))
         Spacer()

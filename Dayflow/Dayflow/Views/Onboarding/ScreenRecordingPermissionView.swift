@@ -21,18 +21,14 @@ struct ScreenRecordingPermissionView: View {
   var onBack: () -> Void
   var onNext: () -> Void
 
-  @State private var permissionState: PermissionState = .notRequested
-  @State private var isCheckingPermission = false
-  @State private var initiatedFlow = false
+  /// Shared with Settings, so the two permission surfaces can't drift apart.
+  @StateObject private var permissions = SystemPermissionsMonitor()
   @State private var leftColumnSize: CGSize = .zero
 
-  enum PermissionState {
-    case notRequested
-    case granted
-    case needsAction  // requested or settings opened, awaiting quit & reopen / toggle
-  }
+  private var accessibilityGranted: Bool { permissions.accessibilityGranted }
+  private var screenRecordingGranted: Bool { permissions.screenRecordingGranted }
+  private var allGranted: Bool { accessibilityGranted && screenRecordingGranted }
 
-  private let brownAccent = Color(hex: "492304")
   private let privacyTextColor = Color(hex: "89380E")
 
   var body: some View {
@@ -44,26 +40,19 @@ struct ScreenRecordingPermissionView: View {
       .onPreferenceChange(LeftColumnSizeKey.self) { leftColumnSize = $0 }
     }
     .onAppear {
-      // If already granted, mark as granted; otherwise start in notRequested
-      if CGPreflightScreenCaptureAccess() {
-        permissionState = .granted
-        Task { @MainActor in AppDelegate.allowTermination = false }
+      permissions.start()
+      if screenRecordingGranted {
+        AppDelegate.allowTermination = false
       } else {
-        permissionState = .notRequested
-        Task { @MainActor in AppDelegate.allowTermination = true }
+        AppDelegate.permitTermination(reason: "screen_permission_step")
       }
     }
-    // Re-check when app becomes active again (e.g., returning from System Settings)
-    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
-    { _ in
-      // Only transition to granted here; avoid flipping notChecked to denied automatically
-      if CGPreflightScreenCaptureAccess() {
-        permissionState = .granted
-        Task { @MainActor in AppDelegate.allowTermination = false }
-      }
+    .onChange(of: screenRecordingGranted) { _, granted in
+      if granted { AppDelegate.allowTermination = false }
     }
     .onDisappear {
-      Task { @MainActor in AppDelegate.allowTermination = false }
+      permissions.stop()
+      AppDelegate.allowTermination = false
     }
   }
 
@@ -102,7 +91,7 @@ struct ScreenRecordingPermissionView: View {
           .font(.custom("Figtree-Bold", size: 16))
           .foregroundColor(Color(hex: "F96E00"))
 
-        Text("Permission")
+        Text("Permissions")
           .font(.custom("InstrumentSerif-Regular", size: 28))
           .foregroundColor(.black)
 
@@ -129,7 +118,7 @@ struct ScreenRecordingPermissionView: View {
           .font(.custom("Figtree-Medium", size: 14))
           .foregroundColor(privacyTextColor)
 
-          Text("You are always in control — you can pause or turn off Dayflow whenever you like.")
+          Text("You are always in control. You can pause or turn off Dayflow whenever you like.")
             .font(.custom("Figtree-Medium", size: 14))
             .foregroundColor(privacyTextColor)
         }
@@ -144,81 +133,10 @@ struct ScreenRecordingPermissionView: View {
         .shadow(
           color: Color(red: 0.725, green: 0.608, blue: 0.482).opacity(0.3), radius: 4, x: 0, y: 0)
 
-        // State-based messaging
-        Group {
-          switch permissionState {
-          case .notRequested:
-            EmptyView()
-          case .granted:
-            Text("✓ Permission granted! Click Next to continue.")
-              .font(.custom("Figtree", size: 14))
-              .foregroundColor(.green)
-          case .needsAction:
-            Text("Turn on Screen Recording for Dayflow, then quit and reopen the app to finish.")
-              .font(.custom("Figtree", size: 14))
-              .foregroundColor(.orange)
-          }
-        }
-
-        // Action buttons
-        Group {
-          switch permissionState {
-          case .notRequested:
-            Button(action: requestPermission) {
-              HStack(spacing: 6) {
-                if isCheckingPermission {
-                  ProgressView()
-                    .scaleEffect(0.7)
-                    .progressViewStyle(CircularProgressViewStyle())
-                }
-                Text(
-                  isCheckingPermission
-                    ? String(localized: "Checking...") : String(localized: "Open System Settings")
-                )
-                .font(.custom("Figtree-SemiBold", size: 12))
-                .tracking(-0.48)
-                .foregroundColor(brownAccent)
-              }
-              .padding(.horizontal, 12)
-              .frame(height: 36)
-            }
-            .buttonStyle(.plain)
-            .background(Capsule().fill(Color(hex: "FFC9A8")))
-            .disabled(isCheckingPermission)
-          case .needsAction:
-            HStack {
-              HStack(spacing: 12) {
-                Button(action: openSystemSettings) {
-                  Text("Open System Settings")
-                    .font(.custom("Figtree-SemiBold", size: 12))
-                    .tracking(-0.48)
-                    .foregroundColor(brownAccent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                }
-                .buttonStyle(.plain)
-                .background(Capsule().fill(Color(hex: "FFC9A8")))
-
-                Button(action: quitAndReopen) {
-                  Text("Quit and Reopen")
-                    .font(.custom("Figtree-SemiBold", size: 12))
-                    .tracking(-0.48)
-                    .foregroundColor(brownAccent)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
-                }
-                .buttonStyle(.plain)
-                .background(Capsule().fill(Color.white.opacity(0.69)))
-                .overlay(
-                  Capsule()
-                    .stroke(Color(hex: "D9D9D9"), lineWidth: 1)
-                )
-              }
-            }
-          case .granted:
-            EmptyView()
-          }
-        }
+        // One row per permission. Accessibility comes first because it applies
+        // right away; Screen Recording usually needs a relaunch, so it goes last.
+        permissionRows
+          .frame(maxWidth: 351)
       }
       .frame(maxWidth: 374)
       .background(
@@ -266,7 +184,7 @@ struct ScreenRecordingPermissionView: View {
       )
       DayflowSurfaceButton(
         action: {
-          if permissionState == .granted { onNext() }
+          if allGranted { onNext() }
         },
         content: {
           HStack(spacing: 6) {
@@ -275,7 +193,7 @@ struct ScreenRecordingPermissionView: View {
           }
           .padding(.leading, 4)
         },
-        background: permissionState == .granted
+        background: allGranted
           ? Color(hex: "FF9F6F")
           : Color(hex: "FF9F6F").opacity(0.3),
         foreground: .white,
@@ -287,47 +205,34 @@ struct ScreenRecordingPermissionView: View {
         showOverlayStroke: false,
         innerGlowColor: Color(hex: "FFDCCB").opacity(0.9)
       )
-      .disabled(permissionState != .granted)
+      .disabled(!allGranted)
     }
     .padding(.trailing, 60)
     .padding(.bottom, 40)
   }
 
-  private func requestPermission() {
-    guard !isCheckingPermission else { return }
-    isCheckingPermission = true
-    initiatedFlow = true
-
-    // This will prompt and register the app with TCC; may return false
-    _ = CGRequestScreenCaptureAccess()
-    if CGPreflightScreenCaptureAccess() {
-      permissionState = .granted
-      AnalyticsService.shared.capture("screen_permission_granted")
-      Task { @MainActor in AppDelegate.allowTermination = false }
-    } else {
-      permissionState = .needsAction
-      AnalyticsService.shared.capture("screen_permission_denied")
-      Task { @MainActor in AppDelegate.allowTermination = true }
+  private var permissionRows: some View {
+    VStack(spacing: 8) {
+      SystemPermissionRow(
+        title: SystemPermission.accessibility.title,
+        detail: "Know which app you're in, so cards are labeled right.",
+        isGranted: accessibilityGranted,
+        onGrant: { permissions.grantAccessibility() }
+      )
+      SystemPermissionRow(
+        title: SystemPermission.screenRecording.title,
+        detail: "Periodic screenshots let Dayflow write your timeline for you.",
+        isGranted: screenRecordingGranted,
+        isEnabled: accessibilityGranted,
+        onGrant: grantScreenRecording,
+        onQuitAndReopen: permissions.screenRecordingRequested
+          ? { permissions.quitAndReopen() } : nil
+      )
     }
-    isCheckingPermission = false
   }
 
-  private func openSystemSettings() {
-    initiatedFlow = true
-    Task { @MainActor in AppDelegate.allowTermination = true }
-    if let url = URL(
-      string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-    {
-      _ = NSWorkspace.shared.open(url)
-    }
-    // Move to needsAction so we show Quit & Reopen guidance
-    if permissionState != .granted { permissionState = .needsAction }
-  }
-
-  private func quitAndReopen() {
-    Task { @MainActor in
-      AppDelegate.allowTermination = true
-      NSApp.terminate(nil)
-    }
+  private func grantScreenRecording() {
+    AppDelegate.permitTermination(reason: "screen_permission_step")
+    permissions.grantScreenRecording()
   }
 }
